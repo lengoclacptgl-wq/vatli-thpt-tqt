@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{col}/{docId} {
+      allow read, write: if col in [
+        'tqt_app_meta',
+        'tqt_curriculum',
+        'tqt_exam_bank',
+        'tqt_scores',
+        'tqt_exam_results',
+        'tqt_activity_logs'
+      ];
+    }
+  }
+}
