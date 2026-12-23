@@ -34,9 +34,10 @@ Gói mã nguồn tĩnh chuẩn **Firebase Hosting** cho dự án Firebase **`vat
    - **https://vatli-thpt-tqt.web.app**
    - **https://vatli-thpt-tqt.firebaseapp.com**
 
-### Cách 2: Tự động triển khai qua GitHub Actions
-Chạy lệnh sau một lần trên máy đã đăng nhập `firebase`:
-```bash
-firebase init hosting:github --project vatli-thpt-tqt
-```
-Chọn repository `lengoclacptgl-wq/vatli-thpt-tqt` và nhánh `main` — từ đó mọi lần cập nhật trên GitHub sẽ tự động deploy lên `https://vatli-thpt-tqt.web.app`.
+### Cách 2: Tự động triển khai bằng GitHub Actions (đã cấu hình sẵn)
+Kho lưu trữ đã có sẵn tệp `.github/workflows/deploy.yml`. Bạn chỉ cần thêm 1 Secret duy nhất:
+1. Vào **Firebase Console → `vatli-thpt-tqt` → Project Settings → Service accounts → Generate new private key** để tải tệp `.json` của Service Account (mở bằng Notepad và copy toàn bộ nội dung).
+2. Vào GitHub **`lengoclacptgl-wq/vatli-thpt-tqt` → Settings → Secrets and variables → Actions → New repository secret**:
+   - **Name:** `FIREBASE_SERVICE_ACCOUNT_VATLI_THPT_TQT`
+   - **Secret:** Dán toàn bộ nội dung tệp `.json` vừa tải → bấm **Add secret**.
+3. Từ giờ mỗi khi push code lên nhánh `main` (hoặc bấm **Actions → Deploy to Firebase Hosting → Run workflow**), trang web sẽ tự động xuất bản lên **https://vatli-thpt-tqt.web.app**.

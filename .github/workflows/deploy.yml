@@ -1,0 +1,40 @@
+name: Deploy to Firebase Hosting (vatli-thpt-tqt)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy_live:
+    name: Xuất bản lên Firebase Hosting (live)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tải mã nguồn từ repository
+        uses: actions/checkout@v4
+
+      - name: Kiểm tra cấu trúc tệp tĩnh trong public/
+        run: |
+          test -f firebase.json
+          test -f .firebaserc
+          test -f public/index.html
+          test -f public/firebase-sync.js
+          test -f public/word-export.js
+          test -f public/vendor/docx.iife.js
+          echo "Cấu trúc Firebase Hosting (public/) hợp lệ."
+
+      - name: Triển khai lên Firebase Hosting (vatli-thpt-tqt)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VATLI_THPT_TQT }}
+          channelId: live
+          projectId: vatli-thpt-tqt
