@@ -372,6 +372,12 @@ const FirebaseSync = {
     return true;
   },
 
+  async updateExamResult(resultRecord) {
+    if (!isConnected || !resultRecord?.id) return false;
+    await setDoc(doc(db, COLLECTIONS.EXAM_RESULTS, safeDocId(resultRecord.id, "res")), sanitizeForFirestore(resultRecord), { merge: true });
+    return true;
+  },
+
   async deleteExamResult(resultId) {
     if (!isConnected || !resultId) return false;
     await deleteDoc(doc(db, COLLECTIONS.EXAM_RESULTS, safeDocId(resultId, "res")));
