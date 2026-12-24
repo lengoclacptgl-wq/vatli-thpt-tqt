@@ -906,10 +906,187 @@
     return filename;
   }
 
+  function getSampleTechExamText(grade = "10") {
+    const g = String(grade) === "11" ? "11" : "10";
+    if (g === "11") {
+      return `[MÔN] Công nghệ CN
+[KHỐI] 11
+[KỲ THI] Cuối học kỳ I
+[TÊN ĐỀ] Đề mẫu kiểm tra Cuối học kỳ I — Công nghệ Công nghiệp 11 (Chuẩn CV 7991 — 3 phần)
+[THỜI GIAN] 45
+[ĐỀ ÔN TẬP]
+PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn
+Câu 1: Cơ khí chế tạo có vai trò chính nào sau đây trong sản xuất và đời sống?
+A. Chỉ dùng để chế biến thực phẩm
+*B. Chế tạo công cụ, máy móc phục vụ các ngành kinh tế và đời sống
+C. Chỉ sử dụng trong ngành nông nghiệp
+D. Không liên quan đến tự động hóa
+Giải thích: Cơ khí chế tạo tạo ra máy móc, thiết bị, công cụ lao động cho hầu hết các ngành sản xuất và đời sống.
+
+Câu 2: Trong các loại vật liệu sau, vật liệu nào thuộc nhóm kim loại đen?
+*A. Thép cacbon và gang
+B. Hợp kim nhôm và đồng
+C. Nhựa nhiệt dẻo và cao su
+D. Gốm kĩ thuật và composite
+Giải thích: Kim loại đen có thành phần chính là sắt (Fe) và cacbon (C), tiêu biểu là gang và thép.
+
+Câu 3: Phương pháp gia công nào sau đây thuộc nhóm gia công không phoi?
+A. Tiện trục trên máy tiện
+B. Phay mặt phẳng
+*C. Đúc kim loại trong khuôn cát
+D. Khoan lỗ trên chi tiết
+Giải thích: Đúc là phương pháp gia công không phoi (kim loại nóng chảy được rót vào khuôn để tạo hình).
+
+Câu 4: Động cơ xăng 4 kì hoàn thành một chu trình công tác sau bao nhiêu vòng quay của trục khuỷu?
+A. 1 vòng
+*B. 2 vòng
+C. 3 vòng
+D. 4 vòng
+Giải thích: Một chu trình gồm 4 hành trình (nạp, nén, cháy giãn nở, thải), tương ứng 2 vòng quay trục khuỷu.
+
+PHẦN II. Câu trắc nghiệm đúng sai
+Câu 1: Khi phân tích quy trình chế tạo một chi tiết trục bậc bằng thép C45 trong xưởng cơ khí:
+a) Bước đầu tiên là đọc bản vẽ kĩ thuật và xác định yêu cầu kĩ thuật của chi tiết. (Đúng)
+b) Thép C45 thuộc nhóm vật liệu phi kim loại. (Sai)
+c) Máy tiện thường được dùng để gia công các bề mặt tròn xoay của trục bậc. (Đúng)
+d) Kiểm tra chất lượng sản phẩm chỉ cần làm khi có sự cố hỏng hóc. (Sai)
+
+Câu 2: Tìm hiểu về nguyên lí làm việc của động cơ đốt trong 4 kì (xăng và diesel):
+a) Trong kì nạp, pít-tông đi từ điểm chết trên (ĐCT) xuống điểm chết dưới (ĐCD). (Đúng)
+b) Ở động cơ diesel 4 kì, cuối kì nén nhiên liệu được phun vào xilanh và tự bốc cháy do nhiệt độ, áp suất khí nén cao. (Đúng)
+c) Động cơ xăng 4 kì không cần bugi đánh lửa. (Sai)
+d) Kì cháy – giãn nở là kì duy nhất sinh công cơ học trong chu trình 4 kì. (Đúng)
+
+PHẦN III. Tự luận
+Câu 1 (1.5 điểm): Trình bày ngắn gọn diễn biến 4 kì trong một chu trình làm việc của động cơ xăng 4 kì. (Mức độ: Hiểu)
+Hướng dẫn chấm:
+- Kì nạp (0,375đ): Xupáp nạp mở, xupáp thải đóng, pít-tông đi từ ĐCT xuống ĐCD hút hòa khí vào xilanh.
+- Kì nén (0,375đ): Hai xupáp đóng, pít-tông đi từ ĐCD lên ĐCT nén hòa khí; cuối kì nén bugi bật tia lửa điện.
+- Kì cháy – giãn nở (0,375đ): Hai xupáp đóng, hòa khí cháy giãn nở đẩy pít-tông đi xuống sinh công làm quay trục khuỷu.
+- Kì thải (0,375đ): Xupáp thải mở, xupáp nạp đóng, pít-tông đi lên đẩy khí thải ra ngoài.
+
+Câu 2 (1.5 điểm): Một động cơ diesel 4 kì có thể tích toàn phần Va = 800 cm³ và thể tích buồng cháy Vc = 40 cm³. Tính thể tích công tác Vh và tỉ số nén ε của động cơ. (Mức độ: Vận dụng)
+Hướng dẫn chấm:
+- Thể tích công tác: Vh = Va - Vc = 800 - 40 = 760 cm³ (0,75 điểm).
+- Tỉ số nén: ε = Va / Vc = 800 / 40 = 20 (0,75 điểm).`;
+    }
+
+    return `[MÔN] Công nghệ CN
+[KHỐI] 10
+[KỲ THI] Cuối học kỳ I
+[TÊN ĐỀ] Đề mẫu kiểm tra Cuối học kỳ I — Công nghệ Thiết kế & Công nghệ 10 (Chuẩn CV 7991 — 3 phần)
+[THỜI GIAN] 45
+[ĐỀ ÔN TẬP]
+PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn
+Câu 1: Tiêu chuẩn khổ giấy A4 trong vẽ kĩ thuật có kích thước (mm) là:
+A. 420 × 297
+*B. 297 × 210
+C. 594 × 420
+D. 210 × 148
+Giải thích: Theo TCVN 7285:2003 (ISO 5457), khổ giấy A4 có kích thước 297 × 210 mm.
+
+Câu 2: Trong bản vẽ kĩ thuật, nét đứt mảnh dùng để biểu diễn đối tượng nào sau đây?
+A. Đường bao thấy, cạnh thấy
+*B. Đường bao khuất, cạnh khuất
+C. Đường tâm, đường trục đối xứng
+D. Đường gióng kích thước
+Giải thích: Nét đứt mảnh quy ước dùng để vẽ các cạnh khuất và đường bao khuất của vật thể.
+
+Câu 3: Trong phương pháp chiếu góc thứ nhất (PPCG1), hình chiếu bằng được đặt ở vị trí nào so với hình chiếu đứng?
+A. Bên trái hình chiếu đứng
+B. Bên phải hình chiếu đứng
+*C. Ở phía dưới hình chiếu đứng
+D. Ở phía trên hình chiếu đứng
+Giải thích: Theo PPCG1, hình chiếu bằng nằm ngay phía dưới hình chiếu đứng và hình chiếu cạnh nằm bên phải hình chiếu đứng.
+
+Câu 4: Tỉ lệ 1 : 2 ghi trên khung tên bản vẽ kĩ thuật là loại tỉ lệ nào?
+A. Tỉ lệ nguyên hình
+*B. Tỉ lệ thu nhỏ
+C. Tỉ lệ phóng to
+D. Tỉ lệ quy ước tự do
+Giải thích: Tỉ lệ 1 : 2 nghĩa là kích thước vẽ trên bản vẽ nhỏ bằng 1/2 kích thước thật của vật thể.
+
+PHẦN II. Câu trắc nghiệm đúng sai
+Câu 1: Quan sát quy định về ghi kích thước trên bản vẽ kĩ thuật cơ khí theo TCVN:
+a) Đơn vị đo độ dài trên bản vẽ kĩ thuật cơ khí mặc định là milimét (mm) và không cần ghi kèm chữ mm sau con số. (Đúng)
+b) Con số kích thước luôn được ghi theo kích thước thật của vật thể, không phụ thuộc vào tỉ lệ bản vẽ. (Đúng)
+c) Đường kích thước được vẽ bằng nét liền đậm. (Sai)
+d) Đường gióng kích thước vượt quá đường kích thước khoảng 2 – 4 mm. (Đúng)
+
+Câu 2: Khi thực hiện quy trình thiết kế kĩ thuật một sản phẩm học tập (như giá đỡ điện thoại bằng gỗ/nhựa):
+a) Bước xác định vấn đề và yêu cầu thiết kế cần thực hiện trước khi đề xuất các giải pháp. (Đúng)
+b) Làm sản phẩm mẫu (nguyên mẫu) giúp kiểm chứng khả năng làm việc và phát hiện lỗi thiết kế. (Đúng)
+c) Thiết kế kĩ thuật là quy trình một chiều, không bao giờ cần điều chỉnh lại giải pháp. (Sai)
+d) Bản vẽ kĩ thuật là ngôn ngữ chung để trao đổi thông tin chế tạo sản phẩm chính xác. (Đúng)
+
+PHẦN III. Tự luận
+Câu 1 (1.5 điểm): Trình bày vị trí tương đối của 3 hình chiếu cơ bản (hình chiếu đứng, hình chiếu bằng, hình chiếu cạnh) trong phương pháp chiếu góc thứ nhất và nêu ý nghĩa của tỉ lệ bản vẽ 2 : 1. (Mức độ: Hiểu)
+Hướng dẫn chấm:
+- Vị trí 3 hình chiếu trong PPCG1 (1,0 điểm): Hình chiếu bằng đặt dưới hình chiếu đứng; hình chiếu cạnh đặt bên phải hình chiếu đứng.
+- Ý nghĩa tỉ lệ 2 : 1 (0,5 điểm): Là tỉ lệ phóng to, kích thước vẽ trên bản vẽ gấp 2 lần kích thước thật của vật thể.
+
+Câu 2 (1.5 điểm): Một chi tiết hình hộp chữ nhật có chiều dài 80 mm, chiều rộng 40 mm, chiều cao 30 mm, ở giữa mặt trên có khoét một rãnh suốt rộng 20 mm, sâu 10 mm. Hãy mô tả các bước lập bản vẽ 3 hình chiếu vuông góc cho chi tiết trên theo tỉ lệ 1 : 2. (Mức độ: Vận dụng)
+Hướng dẫn chấm:
+- Tính đúng kích thước vẽ theo tỉ lệ 1 : 2 (0,5 điểm): dài 40 mm, rộng 20 mm, cao 15 mm; rãnh rộng 10 mm, sâu 5 mm (vẫn ghi con số kích thước thật).
+- Nêu đúng 4 bước lập bản vẽ (1,0 điểm): Phân tích hình dạng → Chọn tỉ lệ & bố trí khung vẽ → Vẽ mờ lần lượt 3 hình chiếu (chú ý nét đứt khuất nếu có) → Tô đậm, ghi kích thước và hoàn thiện khung tên.`;
+  }
+
+  async function exportSampleTechExamDocx(grade = "10") {
+    const g = String(grade) === "11" ? "11" : "10";
+    const D = global.docx;
+    if (!D) throw new Error("Thư viện docx chưa sẵn sàng.");
+    const text = getSampleTechExamText(g);
+    const lines = text.split("\n");
+    const children = [];
+
+    children.push(
+      makePara(`FILE MẪU ĐỀ KIỂM TRA MÔN CÔNG NGHỆ KHỐI ${g} (3 PHẦN — CHUẨN CÔNG VĂN 7991)`, {
+        bold: true,
+        size: SIZE_13PT,
+        alignment: D.AlignmentType.CENTER,
+        after: 60
+      })
+    );
+    children.push(
+      makePara("(Gồm Phần I: Trắc nghiệm nhiều lựa chọn • Phần II: Đúng/Sai • Phần III: Tự luận — Không có Trả lời ngắn. Giáo viên chỉnh sửa trực tiếp rồi nhập lên hệ thống.)", {
+        italics: true,
+        size: SIZE_12PT,
+        alignment: D.AlignmentType.CENTER,
+        after: 160
+      })
+    );
+
+    lines.forEach((rawLine) => {
+      const line = rawLine.trim();
+      if (!line) {
+        children.push(makePara("", { before: 20, after: 40 }));
+        return;
+      }
+      const isHeading = /^(PHẦN\s+(I|II|III)\b|\[[A-ZÀ-Ỹ\s]+\])/i.test(line);
+      const isQuestion = /^Câu\s+\d+/i.test(line);
+      const isGuide = /^(Hướng dẫn chấm|Giải thích):/i.test(line);
+      children.push(
+        makePara(line, {
+          bold: isHeading || isQuestion,
+          italics: isGuide,
+          size: isHeading ? SIZE_13PT : SIZE_12PT,
+          before: isHeading ? 120 : (isQuestion ? 70 : 15),
+          after: isHeading ? 50 : 25
+        })
+      );
+    });
+
+    const filename = `Mau_De_CongNghe_Khoi${g}_3Phan.docx`;
+    await downloadDocx(makeA4Document(children), filename);
+    return filename;
+  }
+
   global.WordExporter = {
     exportExamToWordDocx,
     exportMatrixToWordDocx,
     exportAnswerKeyToWordDocx,
+    exportSampleTechExamDocx,
+    getSampleTechExamText,
     getStructureFlags,
     getSubjectDisplayName,
     getSubjectFileSlug
