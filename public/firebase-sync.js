@@ -34,7 +34,8 @@ const COLLECTIONS = {
   EXAM_BANK: "tqt_exam_bank",
   SCORES: "tqt_scores",
   EXAM_RESULTS: "tqt_exam_results",
-  ACTIVITY_LOGS: "tqt_activity_logs"
+  ACTIVITY_LOGS: "tqt_activity_logs",
+  TEACHER_SETTINGS: "teacher_settings"
 };
 
 // Loại bỏ giá trị undefined (Firestore không chấp nhận undefined)
@@ -500,6 +501,53 @@ const FirebaseSync = {
     if (!isConnected || !sessionKey) return false;
     await deleteDoc(doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionKey, "s")}`));
     return true;
+  },
+
+  // --- Cài đặt chống gian lận mặc định riêng theo từng tài khoản Giáo viên (teacher_settings / UID) ---
+  async getTeacherSettings(teacherUid) {
+    if (!isConnected || !teacherUid) return null;
+    const uid = safeDocId(teacherUid, "teacher");
+    try {
+      const directSnap = await getDoc(doc(db, COLLECTIONS.TEACHER_SETTINGS, uid));
+      if (directSnap.exists()) {
+        const d = directSnap.data() || {};
+        if (d.antiCheatConfig) return d.antiCheatConfig;
+      }
+    } catch {
+      // Nếu rules Firestore trên cloud chưa mở collection teacher_settings, tự chuyển sang bản lưu trong tqt_app_meta
+    }
+    try {
+      const metaSnap = await getDoc(doc(db, COLLECTIONS.META, `teacher_settings_${uid}`));
+      if (metaSnap.exists()) {
+        const d = metaSnap.data() || {};
+        if (d.antiCheatConfig) return d.antiCheatConfig;
+      }
+    } catch {}
+    return null;
+  },
+
+  async saveTeacherSettings(teacherUid, antiCheatConfig) {
+    if (!isConnected || !teacherUid || !antiCheatConfig) return false;
+    const uid = safeDocId(teacherUid, "teacher");
+    const payload = {
+      docType: "teacher_settings",
+      teacherUid: uid,
+      antiCheatConfig: sanitizeForFirestore(antiCheatConfig),
+      updatedAt: Date.now(),
+      updatedAtServer: serverTimestamp()
+    };
+    let savedAny = false;
+    try {
+      await setDoc(doc(db, COLLECTIONS.TEACHER_SETTINGS, uid), payload, { merge: true });
+      savedAny = true;
+    } catch {
+      // Fallback sang tqt_app_meta nếu rules chưa bật teacher_settings
+    }
+    try {
+      await setDoc(doc(db, COLLECTIONS.META, `teacher_settings_${uid}`), payload, { merge: true });
+      savedAny = true;
+    } catch {}
+    return savedAny;
   },
 
   async restoreAll({ curriculum, scores, students, examBank, examResults }) {

@@ -25,6 +25,118 @@
   const LS_ACTIVE_SESSIONS_KEY = "vlcn_tqt_active_sessions_v1";
   const SS_DEVICE_ID_KEY = "vlcn_tqt_device_session_id";
 
+  // 0. Bộ 3 mức độ giám sát mẫu (Preset) & chuẩn hóa cấu hình chống gian lận theo đề thi
+  const ANTI_CHEAT_PRESETS = {
+    level1: {
+      preset: "level1",
+      label: "Mức 1 – Luyện tập (Nhẹ)",
+      shortLabel: "Mức 1 • Luyện tập",
+      requireFullscreenAndTabLock: false,
+      shuffleQuestionsAndOptions: true,
+      enableAiCamera: false,
+      saveEvidencePhotos: false,
+      maxViolations: 5,
+      exceedAction: "warn_only"
+    },
+    level2: {
+      preset: "level2",
+      label: "Mức 2 – Kiểm tra thường xuyên (Trung bình)",
+      shortLabel: "Mức 2 • KT Thường xuyên",
+      requireFullscreenAndTabLock: true,
+      shuffleQuestionsAndOptions: true,
+      enableAiCamera: false,
+      saveEvidencePhotos: false,
+      maxViolations: 3,
+      exceedAction: "auto_submit"
+    },
+    level3: {
+      preset: "level3",
+      label: "Mức 3 – Thi học kỳ / Tập trung (Nghiêm ngặt)",
+      shortLabel: "Mức 3 • Thi học kỳ (8 cấp + AI)",
+      requireFullscreenAndTabLock: true,
+      shuffleQuestionsAndOptions: true,
+      enableAiCamera: true,
+      saveEvidencePhotos: true,
+      maxViolations: 3,
+      exceedAction: "auto_submit"
+    }
+  };
+
+  function detectAntiCheatPreset(cfg) {
+    if (!cfg || typeof cfg !== "object") return "level2";
+    const keys = [
+      "requireFullscreenAndTabLock",
+      "shuffleQuestionsAndOptions",
+      "enableAiCamera",
+      "saveEvidencePhotos",
+      "maxViolations",
+      "exceedAction"
+    ];
+    for (const pid of ["level1", "level2", "level3"]) {
+      const p = ANTI_CHEAT_PRESETS[pid];
+      if (keys.every((k) => cfg[k] === p[k])) return pid;
+    }
+    return "custom";
+  }
+
+  function normalizeAntiCheatConfig(raw) {
+    // Mặc định Mức 2 (Kiểm tra thường xuyên) cho đề cũ hoặc giáo viên chưa lưu cấu hình riêng
+    const base = ANTI_CHEAT_PRESETS.level2;
+    if (!raw || typeof raw !== "object") {
+      return {
+        preset: base.preset,
+        requireFullscreenAndTabLock: base.requireFullscreenAndTabLock,
+        shuffleQuestionsAndOptions: base.shuffleQuestionsAndOptions,
+        enableAiCamera: base.enableAiCamera,
+        saveEvidencePhotos: base.saveEvidencePhotos,
+        maxViolations: base.maxViolations,
+        exceedAction: base.exceedAction
+      };
+    }
+    const enableAiCamera = Boolean(raw.enableAiCamera);
+    const saveEvidencePhotos = enableAiCamera && Boolean(raw.saveEvidencePhotos);
+    const maxNum = Math.round(Number(raw.maxViolations));
+    const maxViolations = Number.isFinite(maxNum) ? Math.min(10, Math.max(1, maxNum)) : base.maxViolations;
+    const exceedAction = raw.exceedAction === "warn_only" ? "warn_only" : "auto_submit";
+    const normalized = {
+      requireFullscreenAndTabLock: typeof raw.requireFullscreenAndTabLock === "boolean"
+        ? raw.requireFullscreenAndTabLock
+        : base.requireFullscreenAndTabLock,
+      shuffleQuestionsAndOptions: typeof raw.shuffleQuestionsAndOptions === "boolean"
+        ? raw.shuffleQuestionsAndOptions
+        : base.shuffleQuestionsAndOptions,
+      enableAiCamera,
+      saveEvidencePhotos,
+      maxViolations,
+      exceedAction
+    };
+    normalized.preset = detectAntiCheatPreset(normalized);
+    return normalized;
+  }
+
+  function getPresetConfig(presetId) {
+    const p = ANTI_CHEAT_PRESETS[presetId] || ANTI_CHEAT_PRESETS.level2;
+    return normalizeAntiCheatConfig(p);
+  }
+
+  function describeAntiCheatConfig(raw) {
+    const c = normalizeAntiCheatConfig(raw);
+    const presetMeta = ANTI_CHEAT_PRESETS[c.preset];
+    const presetName = presetMeta ? presetMeta.shortLabel : "⚙️ Tùy chỉnh riêng";
+    const parts = [];
+    if (c.requireFullscreenAndTabLock) parts.push("Toàn màn hình & Chặn tab");
+    if (c.shuffleQuestionsAndOptions) parts.push("Trộn đề");
+    if (c.enableAiCamera) parts.push(c.saveEvidencePhotos ? "Camera AI + Lưu ảnh" : "Camera AI");
+    else parts.push("Tắt Camera AI");
+    parts.push(`Tối đa ${c.maxViolations} VP`);
+    parts.push(c.exceedAction === "warn_only" ? "Cảnh báo đỏ" : "Tự thu bài");
+    return {
+      presetName,
+      fullLabel: presetMeta ? presetMeta.label : "Tùy chỉnh riêng (Custom)",
+      summaryText: `${presetName} • ${parts.join(" • ")}`
+    };
+  }
+
   // 1. Thuật toán Fisher-Yates chuẩn để trộn câu hỏi & đáp án theo từng học sinh
   function shuffleArrayFisherYates(list) {
     const arr = Array.isArray(list) ? [...list] : [];
@@ -167,10 +279,13 @@
     writeLocalSessions(list);
   }
 
-  // 6. Bộ điều phối chống gian lận 8 cấp
+  // 6. Bộ điều phối chống gian lận 8 cấp (đọc động cấu hình antiCheatConfig theo từng đề)
   const ExamProctor = {
     MAX_VIOLATIONS,
+    ANTI_CHEAT_PRESETS,
     active: false,
+    config: normalizeAntiCheatConfig(null),
+    maxViolations: MAX_VIOLATIONS,
     sessionKey: "",
     deviceSessionId: "",
     examId: "",
@@ -216,6 +331,10 @@
     playWarningBeep,
     readLocalSessions,
     upsertLocalSession,
+    detectAntiCheatPreset,
+    normalizeAntiCheatConfig,
+    getPresetConfig,
+    describeAntiCheatConfig,
 
     makeSessionKey(examId, className, studentName) {
       const clean = (s) => String(s || "")
@@ -228,6 +347,11 @@
     },
 
     getSummaryForResult() {
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
+      const exceeded = this.violations > maxVp;
+      const defaultFlag = exceeded
+        ? (this.config?.exceedAction === "warn_only" ? "Cảnh báo đỏ: Vượt ngưỡng vi phạm" : "Vi phạm quy chế thi")
+        : "";
       return {
         deviceType: this.deviceProfile?.deviceType || "Máy tính",
         deviceLabel: this.deviceLabel || "💻 Máy tính",
@@ -235,9 +359,11 @@
         cameraStatus: this.cameraStatus || "Không có Camera",
         aiMode: this.aiMode || "none",
         violationCount: Number(this.violations || 0),
+        maxViolations: maxVp,
         violationLogs: Array.isArray(this.violationLogs) ? [...this.violationLogs] : [],
-        cheatingFlag: this.cheatingFlag || (this.violations > MAX_VIOLATIONS ? "Vi phạm quy chế thi" : ""),
-        proctorSessionKey: this.sessionKey || ""
+        cheatingFlag: this.cheatingFlag || defaultFlag,
+        proctorSessionKey: this.sessionKey || "",
+        antiCheatConfig: normalizeAntiCheatConfig(this.config)
       };
     },
 
@@ -271,11 +397,16 @@
       durationSec,
       existingViolations = 0,
       existingLogs = [],
+      antiCheatConfig = null,
       onForceSubmit,
       onServerTimeSync,
       onStateChange
     }) {
       this.stopSession(false);
+
+      const cfg = normalizeAntiCheatConfig(antiCheatConfig);
+      this.config = cfg;
+      this.maxViolations = cfg.maxViolations;
 
       this.active = true;
       this.locked = false;
@@ -302,15 +433,21 @@
       this._lastAiAlertAt = 0;
 
       this.hasCamera = false;
-      this.cameraStatus = "Đang khởi tạo...";
-      this.aiMode = this.deviceProfile.isMobile ? "mobile_face" : "pc_cocossd";
+      this.cameraStatus = cfg.enableAiCamera ? "Đang khởi tạo..." : "Camera AI tắt theo cấu hình đề";
+      this.aiMode = cfg.enableAiCamera
+        ? (this.deviceProfile.isMobile ? "mobile_face" : "pc_cocossd")
+        : "disabled";
       this.deviceLabel = this.deviceProfile.isMobile ? "📱 Điện thoại" : "💻 Máy tính";
 
-      // Cấp 1: Yêu cầu Toàn màn hình ngay khi bắt đầu làm bài
+      // Khóa bôi đen & chuột phải nền tảng
       document.body.classList.add("proctor-locked");
-      this.requestFullscreenSafe();
 
-      // Cấp 2-3: Gắn các lớp chặn tương tác & theo dõi rời tab/màn hình
+      // Cấp 1: Chỉ yêu cầu Toàn màn hình khi cấu hình đề bật requireFullscreenAndTabLock
+      if (cfg.requireFullscreenAndTabLock) {
+        this.requestFullscreenSafe();
+      }
+
+      // Cấp 2-3: Gắn các lớp chặn tương tác & theo dõi rời tab/màn hình theo cấu hình đề
       this._attachSecurityListeners();
 
       // Khởi tạo giao diện khung giám sát thu nhỏ 120x90px & thanh cảnh báo
@@ -319,8 +456,12 @@
       // Cấp 6: Đăng ký phiên thi trên Firebase (serverTimestamp) + kiểm tra 1 thiết bị duy nhất
       await this._registerAndWatchSession();
 
-      // Cấp 8: Bật Camera AI thích ứng theo thiết bị (không chặn bài thi nếu PC không có Webcam)
-      this._initHybridCameraAI();
+      // Cấp 8: Chỉ bật Camera AI nếu cấu hình đề bật enableAiCamera
+      if (cfg.enableAiCamera) {
+        this._initHybridCameraAI();
+      } else {
+        this._setCameraDisabledMode(Boolean(this.deviceProfile.isMobile));
+      }
 
       // Gửi nhịp tim (heartbeat) định kỳ để giáo viên theo dõi realtime
       this._heartbeatInterval = setInterval(() => {
@@ -425,8 +566,12 @@
         }
       };
 
+      const enforceFullAndTab = Boolean(this.config?.requireFullscreenAndTabLock);
+      const trackGentleTab = this.config?.preset === "level1";
+
       this._boundHandlers.visibilitychange = () => {
         if (!this.active || this.locked) return;
+        if (!enforceFullAndTab && !trackGentleTab) return;
         if (document.hidden) {
           this._beginAwayCountdown("Rời khỏi tab / chuyển sang ứng dụng khác quá 3 giây");
         } else {
@@ -436,6 +581,7 @@
 
       this._boundHandlers.blur = () => {
         if (!this.active || this.locked) return;
+        if (!enforceFullAndTab && !trackGentleTab) return;
         // Không phạt khi đang mở hộp thoại chọn file tự luận
         if (window.__tqtSuppressBlurUntil && Date.now() < window.__tqtSuppressBlurUntil) return;
         this._beginAwayCountdown("Chuyển cửa sổ / rời khỏi màn hình làm bài quá 3 giây");
@@ -448,6 +594,10 @@
 
       this._boundHandlers.fullscreenchange = () => {
         if (!this.active || this.locked) return;
+        if (!enforceFullAndTab) {
+          this._updateFullscreenPrompt(false);
+          return;
+        }
         const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
         this._updateFullscreenPrompt(!isFs);
         if (!isFs) {
@@ -459,6 +609,7 @@
 
       this._boundHandlers.resize = () => {
         if (!this.active || this.locked) return;
+        if (!enforceFullAndTab) return;
         const curW = window.innerWidth || 0;
         if (curW > this.baselineWidth) {
           this.baselineWidth = curW;
@@ -542,9 +693,12 @@
       if (now - this._lastViolationAt < cooldown && source !== "remote") return;
       this._lastViolationAt = now;
 
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
+      const allowPhoto = Boolean(this.config?.saveEvidencePhotos);
+
       this.violations += 1;
       const photoCount = this.violationLogs.filter(v => Boolean(v.evidenceImage)).length;
-      const storedPhoto = (evidenceImage && photoCount < MAX_EVIDENCE_PHOTOS) ? evidenceImage : "";
+      const storedPhoto = (allowPhoto && evidenceImage && photoCount < MAX_EVIDENCE_PHOTOS) ? evidenceImage : "";
       const entry = {
         id: "vp_" + now + "_" + Math.random().toString(36).slice(2, 5),
         timestamp: now,
@@ -555,23 +709,39 @@
       };
       this.violationLogs = [entry, ...this.violationLogs].slice(0, 25);
 
-      const exceeded = this.violations > MAX_VIOLATIONS;
-      playWarningBeep(exceeded || this.violations >= MAX_VIOLATIONS);
+      const exceeded = this.violations > maxVp;
+      playWarningBeep(exceeded || this.violations >= maxVp);
 
       this._updateHudStatus(true, entry.reason);
       this._onStateChange?.(this.getSummaryForResult());
 
       if (exceeded) {
+        if (this.config?.exceedAction === "warn_only") {
+          // Chế độ "Chỉ ghi nhận cảnh báo đỏ (không thu bài)"
+          this.cheatingFlag = "Cảnh báo đỏ: Vượt ngưỡng vi phạm";
+          this._syncSessionToBackend("in_progress");
+          this._showBanner(
+            `🔴 CẢNH BÁO ĐỎ (${this.violations}/${maxVp}): ${entry.reason} — Đã vượt ngưỡng cho phép và ghi nhận về Giáo viên (không tự thu bài).`,
+            "danger",
+            true
+          );
+          if (typeof global.showToast === "function") {
+            global.showToast(`Cảnh báo đỏ: Đã vượt ngưỡng ${maxVp} lần vi phạm (${this.violations}/${maxVp})!`, "error");
+          }
+          return;
+        }
+
+        // Chế độ "Tự động khóa và thu bài ngay"
         this.locked = true;
         this.cheatingFlag = "Vi phạm quy chế thi";
         this._syncSessionToBackend("violated");
         this._showBanner(
-          `🚫 VƯỢT QUÁ NGƯỠNG VI PHẠM (${this.violations}/${MAX_VIOLATIONS})! Hệ thống đã khóa bài và tự động thu bài lên Firebase.`,
+          `🚫 VƯỢT QUÁ NGƯỠNG VI PHẠM (${this.violations}/${maxVp})! Hệ thống đã khóa bài và tự động thu bài lên Firebase.`,
           "danger",
           true
         );
         if (typeof global.showToast === "function") {
-          global.showToast("Vượt quá 3 lần vi phạm! Bài thi bị gắn nhãn 'Vi phạm quy chế thi' và tự động nộp.", "error");
+          global.showToast(`Vượt quá ${maxVp} lần vi phạm! Bài thi bị gắn nhãn 'Vi phạm quy chế thi' và tự động nộp.`, "error");
         }
         setTimeout(() => {
           if (typeof this._onForceSubmit === "function") {
@@ -584,22 +754,25 @@
         }, 900);
       } else {
         this._syncSessionToBackend("in_progress");
-        const warnTail = this.violations === MAX_VIOLATIONS
-          ? " — CẢNH BÁO CUỐI! Thêm 1 lần nữa sẽ bị khóa và thu bài ngay!"
+        const warnTail = this.violations === maxVp
+          ? (this.config?.exceedAction === "warn_only"
+              ? " — Đã chạm ngưỡng cảnh báo đỏ!"
+              : " — CẢNH BÁO CUỐI! Thêm 1 lần nữa sẽ bị khóa và thu bài ngay!")
           : "";
         this._showBanner(
-          `⚠️ Cảnh báo vi phạm (${this.violations}/${MAX_VIOLATIONS}): ${entry.reason}${warnTail}`,
+          `⚠️ Cảnh báo vi phạm (${this.violations}/${maxVp}): ${entry.reason}${warnTail}`,
           "danger"
         );
         if (typeof global.showToast === "function") {
-          global.showToast(`Cảnh báo vi phạm (${this.violations}/${MAX_VIOLATIONS}): ${entry.reason}`, "warning");
+          global.showToast(`Cảnh báo vi phạm (${this.violations}/${maxVp}): ${entry.reason}`, "warning");
         }
       }
     },
 
-    // Chụp ảnh bằng chứng nén JPEG 0.5 từ khung hình camera hiện tại
+    // Chụp ảnh bằng chứng nén JPEG 0.5 từ khung hình camera hiện tại (chỉ khi bật saveEvidencePhotos)
     _captureEvidenceSnapshot() {
       try {
+        if (!this.config?.saveEvidencePhotos) return "";
         const video = this._videoEl;
         if (!video || !video.videoWidth || !video.videoHeight) return "";
         const w = Math.min(320, video.videoWidth);
@@ -667,6 +840,7 @@
     },
 
     _setNoCameraMode(isMobile) {
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
       this.hasCamera = false;
       this.aiMode = "no_camera";
       this.cameraStatus = "Không có Camera";
@@ -677,8 +851,27 @@
       if (badge) {
         badge.classList.remove("hidden");
         badge.textContent = window.innerWidth <= 640
-          ? `🛡️ Không Camera • VP: ${this.violations}/${MAX_VIOLATIONS}`
-          : `🛡️ Chống gian lận • ${this.deviceLabel} • VP: ${this.violations}/${MAX_VIOLATIONS}`;
+          ? `🛡️ Không Camera • VP: ${this.violations}/${maxVp}`
+          : `🛡️ Chống gian lận • ${this.deviceLabel} • VP: ${this.violations}/${maxVp}`;
+      }
+      this._syncSessionToBackend("in_progress");
+    },
+
+    _setCameraDisabledMode(isMobile) {
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
+      const desc = describeAntiCheatConfig(this.config);
+      this.hasCamera = false;
+      this.aiMode = "disabled";
+      this.cameraStatus = "Camera AI tắt theo cấu hình đề";
+      this.deviceLabel = isMobile ? "📱 Điện thoại (Tắt Camera AI)" : "💻 Máy tính (Tắt Camera AI)";
+      const pipBox = document.getElementById("proctorMiniPip");
+      if (pipBox) pipBox.classList.add("hidden");
+      const badge = document.getElementById("proctorNoCamPill");
+      if (badge) {
+        badge.classList.remove("hidden");
+        badge.textContent = window.innerWidth <= 640
+          ? `🛡️ ${desc.presetName} • VP: ${this.violations}/${maxVp}`
+          : `🛡️ ${desc.presetName} • Tắt Camera AI • VP: ${this.violations}/${maxVp}`;
       }
       this._syncSessionToBackend("in_progress");
     },
@@ -838,6 +1031,7 @@
     },
 
     _buildSessionPayload(status = "in_progress") {
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
       return {
         docType: "exam_session",
         sessionKey: this.sessionKey,
@@ -853,8 +1047,9 @@
         hasCamera: Boolean(this.hasCamera),
         cameraStatus: this.cameraStatus,
         aiMode: this.aiMode,
+        antiCheatConfig: normalizeAntiCheatConfig(this.config),
         violations: Number(this.violations || 0),
-        maxViolations: MAX_VIOLATIONS,
+        maxViolations: maxVp,
         violationLogs: this.violationLogs.slice(0, 20),
         cheatingFlag: this.cheatingFlag || "",
         status,
@@ -943,6 +1138,7 @@
     // Giao diện HUD: Khung Camera 120x90px góc dưới phải + Banner cảnh báo + Nút bật lại Fullscreen
     _mountProctorHud() {
       this._unmountProctorHud();
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
       const wrap = document.createElement("div");
       wrap.id = "proctorHudRoot";
       wrap.innerHTML = `
@@ -954,13 +1150,13 @@
         </button>
 
         <div id="proctorNoCamPill" class="hidden fixed bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-[65] px-2.5 py-1.5 sm:px-3 rounded-xl bg-slate-900/90 text-white text-[10px] sm:text-[11px] font-bold shadow-lg border border-slate-700 backdrop-blur max-w-[54vw] sm:max-w-none truncate">
-          🛡️ Không có Camera • VP: 0/${MAX_VIOLATIONS}
+          🛡️ Giám sát • VP: 0/${maxVp}
         </div>
 
         <div id="proctorMiniPip" class="hidden fixed bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-[65] rounded-xl overflow-hidden shadow-2xl border-2 border-emerald-500 bg-slate-950" style="width:124px;">
           <div class="relative bg-black" style="width:120px;height:90px;">
             <video id="proctorMiniVideo" autoplay muted playsinline style="width:120px;height:90px;object-fit:cover;transform:scaleX(-1);"></video>
-            <span id="proctorPipVpBadge" class="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-white font-mono text-[10px] font-extrabold">VP 0/${MAX_VIOLATIONS}</span>
+            <span id="proctorPipVpBadge" class="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-white font-mono text-[10px] font-extrabold">VP 0/${maxVp}</span>
           </div>
           <div id="proctorPipStatus" class="px-1.5 py-1 bg-emerald-700 text-white text-[10px] font-extrabold text-center truncate">
             ● Đang giám sát AI
@@ -977,31 +1173,39 @@
 
     _updateFullscreenPrompt(show) {
       const btn = document.getElementById("proctorFsResumeBtn");
-      if (btn) btn.classList.toggle("hidden", !show);
+      if (btn) btn.classList.toggle("hidden", !show || !this.config?.requireFullscreenAndTabLock);
     },
 
     _updateHudStatus(isAlert, statusText = "Đang giám sát AI") {
+      const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
       const pip = document.getElementById("proctorMiniPip");
       const statusEl = document.getElementById("proctorPipStatus");
       const vpEl = document.getElementById("proctorPipVpBadge");
       const noCamEl = document.getElementById("proctorNoCamPill");
 
       if (vpEl) {
-        vpEl.textContent = `VP ${this.violations}/${MAX_VIOLATIONS}`;
+        vpEl.textContent = `VP ${this.violations}/${maxVp}`;
         vpEl.className = `absolute top-1 right-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${this.violations > 0 ? "bg-rose-600 text-white" : "bg-slate-950/80 text-white"}`;
       }
       if (noCamEl && !noCamEl.classList.contains("hidden")) {
         const isCompact = window.innerWidth <= 640;
-        noCamEl.textContent = isCompact
-          ? `🛡️ Không Camera • VP: ${this.violations}/${MAX_VIOLATIONS}`
-          : `🛡️ ${this.deviceLabel} • VP: ${this.violations}/${MAX_VIOLATIONS}`;
+        const desc = describeAntiCheatConfig(this.config);
+        if (this.aiMode === "disabled") {
+          noCamEl.textContent = isCompact
+            ? `🛡️ ${desc.presetName} • VP: ${this.violations}/${maxVp}`
+            : `🛡️ ${desc.presetName} • Tắt Camera AI • VP: ${this.violations}/${maxVp}`;
+        } else {
+          noCamEl.textContent = isCompact
+            ? `🛡️ Không Camera • VP: ${this.violations}/${maxVp}`
+            : `🛡️ ${this.deviceLabel} • VP: ${this.violations}/${maxVp}`;
+        }
       }
       if (pip && statusEl) {
         if (isAlert) {
           pip.classList.remove("border-emerald-500");
           pip.classList.add("border-rose-500");
           statusEl.className = "px-1.5 py-1 bg-rose-600 text-white text-[10px] font-extrabold text-center truncate animate-pulse";
-          statusEl.textContent = `⚠️ Vi phạm ${this.violations}/${MAX_VIOLATIONS}`;
+          statusEl.textContent = `⚠️ Vi phạm ${this.violations}/${maxVp}`;
           setTimeout(() => {
             if (!this.active || this.locked) return;
             pip.classList.remove("border-rose-500");

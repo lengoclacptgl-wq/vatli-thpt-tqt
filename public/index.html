@@ -7578,6 +7578,47 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         this.onDataChange?.("all");
       },
 
+      getTeacherSettingsLocalKey(teacherUid) {
+        const cleanUid = String(teacherUid || "teacher_admin").replace(/[^a-zA-Z0-9_-]+/g, "_");
+        return `vlcn_tqt_teacher_settings_v1_${cleanUid}`;
+      },
+
+      async loadTeacherSettings(teacherUid) {
+        const key = this.getTeacherSettingsLocalKey(teacherUid);
+        let localCfg = null;
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) localCfg = JSON.parse(raw);
+        } catch {}
+
+        if (this.mode === "firebase" && window.FirebaseSync?.isConnected?.() && typeof window.FirebaseSync.getTeacherSettings === "function") {
+          try {
+            const remoteCfg = await window.FirebaseSync.getTeacherSettings(teacherUid);
+            if (remoteCfg && typeof remoteCfg === "object") {
+              try { localStorage.setItem(key, JSON.stringify(remoteCfg)); } catch {}
+              return { config: remoteCfg, isSaved: true };
+            }
+          } catch {}
+        }
+        if (localCfg && typeof localCfg === "object") {
+          return { config: localCfg, isSaved: true };
+        }
+        return { config: null, isSaved: false };
+      },
+
+      async saveTeacherSettings(teacherUid, antiCheatConfig) {
+        const cleanCfg = window.ExamProctor?.normalizeAntiCheatConfig
+          ? window.ExamProctor.normalizeAntiCheatConfig(antiCheatConfig)
+          : JSON.parse(JSON.stringify(antiCheatConfig || {}));
+        const key = this.getTeacherSettingsLocalKey(teacherUid);
+        try {
+          localStorage.setItem(key, JSON.stringify(cleanCfg));
+        } catch {}
+        this._syncCloud((fb) => fb.saveTeacherSettings?.(teacherUid, cleanCfg), "saveTeacherSettings");
+        this.logActivity(`Giáo viên (${teacherUid})`, `Lưu cài đặt chống gian lận mặc định (${window.ExamProctor?.describeAntiCheatConfig?.(cleanCfg)?.presetName || cleanCfg.preset})`);
+        return cleanCfg;
+      },
+
       registerPresence() {},
       clearPresence() {},
       updateSyncIndicators() {
@@ -7654,6 +7695,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       ebCmsCategory: "ALL",
       ebCmsExamId: null,
       ebCmsDraftExam: null,
+      ebCmsAntiCheatOpen: false,
+      teacherDefaultAntiCheat: null,
+      teacherDefaultAntiCheatSaved: false,
       ebCmsImportNotice: null,
       // Charts
       charts: {
@@ -8601,10 +8645,12 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         document.getElementById("eyeIconShow")?.classList.remove("hidden");
         document.getElementById("eyeIconHide")?.classList.add("hidden");
 
+        const teacherUid = "teacher_" + String(u || "admin").toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
         const user = {
           role: "teacher",
           name: "Giáo viên Quản trị",
           username: u,
+          uid: teacherUid,
           sessionId: "tch_" + Math.random().toString(36).slice(2, 8)
         };
         AppState.user = user;
@@ -8621,6 +8667,42 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       }
     }
 
+    function getCurrentTeacherUid() {
+      const u = AppState.user;
+      if (!u || u.role !== "teacher") return "teacher_admin";
+      if (u.uid) return String(u.uid);
+      const uname = String(u.username || "admin").toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      return "teacher_" + (uname || "admin");
+    }
+
+    function getTeacherDefaultAntiCheat() {
+      const norm = (c) => window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(c)
+        : (c || {
+            preset: "level2",
+            requireFullscreenAndTabLock: true,
+            shuffleQuestionsAndOptions: true,
+            enableAiCamera: false,
+            saveEvidencePhotos: false,
+            maxViolations: 3,
+            exceedAction: "auto_submit"
+          });
+      return norm(AppState.teacherDefaultAntiCheat);
+    }
+
+    async function loadCurrentTeacherDefaultAntiCheat() {
+      if (AppState.user?.role !== "teacher") return;
+      const uid = getCurrentTeacherUid();
+      const { config, isSaved } = await StorageEngine.loadTeacherSettings(uid);
+      AppState.teacherDefaultAntiCheat = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(config)
+        : config;
+      AppState.teacherDefaultAntiCheatSaved = Boolean(isSaved);
+      if (AppState.activeTeacherTab === "exam_bank" && AppState.ebCmsDraftExam) {
+        renderEbCmsEditor();
+      }
+    }
+
     function syncMobileExamFocusMode() {
       const isStudent = AppState.user?.role === "student";
       const inActiveBankExam = isStudent && AppState.studentMode === "exam_bank" && Boolean(AppState.activeBankExamDraft && !AppState.activeBankExamDraft.submittedResult);
@@ -8633,6 +8715,8 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       stopBankExamTimer();
       window.ExamProctor?.stopSession(true, "exited");
       AppState.activeBankExamDraft = null;
+      AppState.teacherDefaultAntiCheat = null;
+      AppState.teacherDefaultAntiCheatSaved = false;
       if (AppState.user) {
         const who = AppState.user.role === "teacher"
           ? "Giáo viên (admin)"
@@ -8674,6 +8758,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         selectStudentGrade(AppState.selectedGrade || AppState.user.grade || "10");
         switchStudentMode(AppState.studentMode || "lessons");
       } else {
+        loadCurrentTeacherDefaultAntiCheat();
         switchTeacherTab(AppState.activeTeacherTab || "students");
       }
     }
@@ -10611,6 +10696,14 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         }
       } catch {}
 
+      const antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(exam.antiCheatConfig)
+        : null;
+      const shouldShuffle = antiCheatConfig ? Boolean(antiCheatConfig.shuffleQuestionsAndOptions) : true;
+      const acDesc = window.ExamProctor?.describeAntiCheatConfig
+        ? window.ExamProctor.describeAntiCheatConfig(antiCheatConfig)
+        : { presetName: "Mức 2 • KT Thường xuyên", summaryText: "Mức 2 • KT Thường xuyên" };
+
       if (!draft) {
         draft = {
           examId: exam.id,
@@ -10625,13 +10718,19 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           p3: {},
           p4: {},
           p4Files: {},
-          shuffleOrder: window.ExamProctor?.createShuffleOrder ? window.ExamProctor.createShuffleOrder(exam) : null,
+          antiCheatConfig,
+          shuffleOrder: (shouldShuffle && window.ExamProctor?.createShuffleOrder) ? window.ExamProctor.createShuffleOrder(exam) : null,
           violations: 0,
           violationLogs: [],
           submittedResult: null
         };
-      } else if (!draft.shuffleOrder && window.ExamProctor?.createShuffleOrder) {
-        draft.shuffleOrder = window.ExamProctor.createShuffleOrder(exam);
+      } else {
+        draft.antiCheatConfig = antiCheatConfig;
+        if (shouldShuffle && !draft.shuffleOrder && window.ExamProctor?.createShuffleOrder) {
+          draft.shuffleOrder = window.ExamProctor.createShuffleOrder(exam);
+        } else if (!shouldShuffle) {
+          draft.shuffleOrder = null;
+        }
       }
 
       AppState.activeBankExamDraft = draft;
@@ -10639,7 +10738,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       renderExamBankWorkspace();
       startBankExamTimer();
 
-      // Khởi động hệ thống chống gian lận 8 cấp (Toàn màn hình, khóa phím/copy, 1 thiết bị, serverTimestamp, Camera AI thích ứng)
+      // Khởi động hệ thống chống gian lận động theo cấu hình antiCheatConfig của đề (đề cũ mặc định Mức 2)
       if (window.ExamProctor) {
         window.ExamProctor.startSession({
           examId: exam.id,
@@ -10651,6 +10750,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           durationSec,
           existingViolations: Number(draft.violations || 0),
           existingLogs: Array.isArray(draft.violationLogs) ? draft.violationLogs : [],
+          antiCheatConfig,
           onServerTimeSync: (elapsedServerSec) => {
             if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
             const serverRemaining = Math.max(0, AppState.activeBankExamDraft.durationSec - elapsedServerSec);
@@ -10666,7 +10766,10 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
             saveBankExamDraft();
             const vpBadge = document.getElementById("ebProctorStatusStrip");
             if (vpBadge) {
-              vpBadge.textContent = `🛡️ Giám sát 8 cấp • ${summary.deviceLabel} • Vi phạm: ${summary.violationCount}/${window.ExamProctor.MAX_VIOLATIONS}`;
+              const maxVp = Number(summary.maxViolations || antiCheatConfig?.maxViolations || 3);
+              const shufTxt = shouldShuffle ? " • Đề đã trộn" : "";
+              vpBadge.textContent = `🛡️ ${acDesc.presetName} • ${summary.deviceLabel}${shufTxt} • Vi phạm: ${summary.violationCount}/${maxVp}`;
+              vpBadge.className = `text-[11px] font-bold ${summary.violationCount > 0 ? "text-rose-700" : "text-emerald-700"} mt-0.5`;
             }
           },
           onForceSubmit: (forceMeta) => {
@@ -10676,7 +10779,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       }
 
       window.scrollTo({ top: 0, behavior: "smooth" });
-      showToast(`Bắt đầu làm đề (${exam.durationMinutes || 45} phút) — Đã kích hoạt chống gian lận 8 cấp & trộn đề Fisher-Yates!`, "success");
+      showToast(`Bắt đầu làm đề (${exam.durationMinutes || 45} phút) — ${acDesc.summaryText}!`, "success");
     }
 
     function exitBankExamView() {
@@ -10950,6 +11053,20 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
               </div>` : ""}
             </div>
 
+            ${(() => {
+              const introAc = window.ExamProctor?.normalizeAntiCheatConfig
+                ? window.ExamProctor.normalizeAntiCheatConfig(exam.antiCheatConfig)
+                : null;
+              const introDesc = window.ExamProctor?.describeAntiCheatConfig
+                ? window.ExamProctor.describeAntiCheatConfig(introAc)
+                : { summaryText: "Mức 2 • KT Thường xuyên • Toàn màn hình & Chặn tab • Trộn đề • Tối đa 3 VP • Tự thu bài" };
+              return `
+                <div id="studentExamAntiCheatInfo" class="px-4 py-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center gap-2 text-xs text-indigo-900">
+                  <span class="font-extrabold">🛡️ Chế độ giám sát đề thi:</span>
+                  <span class="font-semibold">${escapeHTML(introDesc.summaryText)}</span>
+                </div>`;
+            })()}
+
             <!-- Xác nhận Lớp & Họ tên trước khi Bắt đầu làm đề -->
             <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
               <div class="font-bold text-slate-900 text-sm">Xác nhận thông tin thí sinh trước khi làm bài:</div>
@@ -10990,7 +11107,13 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       syncMobileExamFocusMode();
       const submitted = draft.submittedResult;
       const ebFlags = getAllowedExamParts(exam.subject, exam.grade);
-      const shuffleOrder = draft.shuffleOrder || null;
+      const activeAcCfg = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(draft.antiCheatConfig || exam.antiCheatConfig)
+        : { preset: "level2", shuffleQuestionsAndOptions: true, maxViolations: 3 };
+      const activeAcDesc = window.ExamProctor?.describeAntiCheatConfig
+        ? window.ExamProctor.describeAntiCheatConfig(activeAcCfg)
+        : { presetName: "Mức 2 • KT Thường xuyên" };
+      const shuffleOrder = activeAcCfg.shuffleQuestionsAndOptions ? (draft.shuffleOrder || null) : null;
       const rawP1 = exam.part1 || [];
       const rawP2 = exam.part2 || [];
       const rawP3 = ebFlags.hasPart3 ? (exam.part3 || []) : [];
@@ -11010,7 +11133,11 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const doneQ = p1Done + p2Done + p3Done + p4Done;
       const mobileStudentInfo = `${String(draft.studentName || "Học sinh").toUpperCase()} (${draft.className || ""}) • ${doneQ}/${totalQ}`;
       const curVpCount = Number(window.ExamProctor?.active ? window.ExamProctor.violations : (draft.violations || 0));
-      const curDeviceLbl = window.ExamProctor?.active ? window.ExamProctor.deviceLabel : "🛡️ Chống gian lận 8 cấp";
+      const curMaxVp = Number(window.ExamProctor?.active ? window.ExamProctor.maxViolations : (activeAcCfg.maxViolations || 3));
+      const curDeviceLbl = window.ExamProctor?.active
+        ? window.ExamProctor.deviceLabel
+        : (activeAcCfg.enableAiCamera ? "Camera AI" : "Tắt Camera AI");
+      const shufBadgeTxt = activeAcCfg.shuffleQuestionsAndOptions ? " • Đề đã trộn" : " • Giữ nguyên thứ tự";
 
       const resultBanner = submitted ? `
         <div class="bg-gradient-to-br ${submitted.cheatingFlag ? 'from-rose-800 via-rose-700 to-red-800' : 'from-emerald-800 via-emerald-700 to-teal-700'} text-white rounded-2xl p-6 shadow-lg mb-6">
@@ -11051,7 +11178,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           <div>
             <div class="font-extrabold text-slate-900 text-sm sm:text-base">${escapeHTML(exam.title)}</div>
             <div class="text-xs text-slate-600">Thí sinh: <strong>${escapeHTML(draft.studentName)}</strong> (${escapeHTML(draft.className)}) • Đã trả lời: <strong>${doneQ}/${totalQ} câu</strong></div>
-            <div id="ebProctorStatusStrip" class="text-[11px] font-bold ${curVpCount > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">🛡️ Giám sát 8 cấp • ${escapeHTML(curDeviceLbl)} • Đề đã trộn Fisher-Yates • Vi phạm: ${curVpCount}/${window.ExamProctor?.MAX_VIOLATIONS || 3}</div>
+            <div id="ebProctorStatusStrip" class="text-[11px] font-bold ${curVpCount > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">🛡️ ${escapeHTML(activeAcDesc.presetName)} • ${escapeHTML(curDeviceLbl)}${shufBadgeTxt} • Vi phạm: ${curVpCount}/${curMaxVp}</div>
           </div>
           <div class="flex items-center gap-3">
             <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
@@ -11075,7 +11202,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
             <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h4>
-            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi (câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh).</p>
+            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi${activeAcCfg.shuffleQuestionsAndOptions ? " (câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh)" : ""}.</p>
           </div>
           ${p1.map((q, idx) => {
             const chosen = draft.p1[q.id];
@@ -15006,7 +15133,11 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
       if (!found) return;
       AppState.ebCmsSubject = normalizeSubjectKey(found.subject, "vatli");
       AppState.ebCmsGrade = String(found.grade);
-      AppState.ebCmsDraftExam = JSON.parse(JSON.stringify(found));
+      const copy = JSON.parse(JSON.stringify(found));
+      copy.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(copy.antiCheatConfig)
+        : copy.antiCheatConfig;
+      AppState.ebCmsDraftExam = copy;
       renderEbCmsDropdowns();
       renderEbCmsEditor();
     }
@@ -15016,6 +15147,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
       const subject = AppState.ebCmsSubject || "vatli";
       const grade = AppState.ebCmsGrade || "12";
       const category = (AppState.ebCmsCategory && AppState.ebCmsCategory !== "ALL") ? AppState.ebCmsCategory : "Giữa học kỳ I";
+      const defaultAntiCheat = getTeacherDefaultAntiCheat();
       const newExam = {
         id: makeUniqueCmsId("eb"),
         subject,
@@ -15025,6 +15157,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         subtitle: "Đề kiểm tra chuẩn cấu trúc 3 dạng thức theo Quyết định 764/QĐ-BGDĐT.",
         durationMinutes: category === "Kiểm tra Thường xuyên" ? 15 : (category === "Ôn thi Tốt nghiệp THPT" ? 50 : 45),
         standard: "QD764",
+        antiCheatConfig: defaultAntiCheat,
         part1: [
           { id: makeUniqueCmsId("eb1"), level: "Biết", competency: "NT", question: "Nhập nội dung câu hỏi Phần I...", options: ["Phương án A", "Phương án B", "Phương án C", "Phương án D"], answer: 0, explanation: "" }
         ],
@@ -15035,13 +15168,272 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         AppState.ebCmsImportNotice = null;
         AppState.ebCmsGrade = grade;
         AppState.ebCmsExamId = newExam.id;
+        AppState.ebCmsAntiCheatOpen = true;
         await StorageEngine.upsertExamInBank(newExam);
         ebCmsSelectGrade(grade);
-        showToast("Đã tạo đề thi mới trong Kho Đề Thi! Hãy biên soạn rồi bấm 'Lưu & Xuất bản Đề thi ngay'.", "info");
+        const desc = window.ExamProctor?.describeAntiCheatConfig?.(defaultAntiCheat);
+        showToast(`Đã tạo đề thi mới (áp dụng sẵn ${desc?.presetName || "Mức 2 mặc định"})! Hãy biên soạn rồi bấm 'Lưu & Xuất bản Đề thi ngay'.`, "info");
       } catch (err) {
         console.error("Create bank exam error:", err);
         showToast("Lỗi tạo đề thi mới: " + (err.message || err), "error");
       }
+    }
+
+    /* ---------- BẢNG CÀI ĐẶT CHỐNG GIAN LẬN (ANTI-CHEAT SETTINGS ACCORDION) ---------- */
+    function ensureDraftAntiCheatConfig() {
+      if (!AppState.ebCmsDraftExam) return getTeacherDefaultAntiCheat();
+      const normalized = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(AppState.ebCmsDraftExam.antiCheatConfig)
+        : (AppState.ebCmsDraftExam.antiCheatConfig || getTeacherDefaultAntiCheat());
+      AppState.ebCmsDraftExam.antiCheatConfig = normalized;
+      return normalized;
+    }
+
+    function toggleEbCmsAntiCheatAccordion() {
+      AppState.ebCmsAntiCheatOpen = !AppState.ebCmsAntiCheatOpen;
+      renderEbCmsEditor();
+    }
+
+    function applyEbCmsAntiCheatPreset(presetId) {
+      if (!AppState.ebCmsDraftExam) return;
+      const cfg = window.ExamProctor?.getPresetConfig
+        ? window.ExamProctor.getPresetConfig(presetId)
+        : getTeacherDefaultAntiCheat();
+      AppState.ebCmsDraftExam.antiCheatConfig = cfg;
+      AppState.ebCmsAntiCheatOpen = true;
+      renderEbCmsEditor();
+      const desc = window.ExamProctor?.describeAntiCheatConfig?.(cfg);
+      showToast(`Đã áp dụng nhanh: ${desc?.fullLabel || presetId}`, "info");
+    }
+
+    function updateEbCmsAntiCheatField(field, value) {
+      if (!AppState.ebCmsDraftExam) return;
+      const cur = ensureDraftAntiCheatConfig();
+      const next = { ...cur };
+      if (field === "maxViolations") {
+        const n = Math.round(Number(value));
+        next.maxViolations = Number.isFinite(n) ? Math.min(10, Math.max(1, n)) : 3;
+      } else if (field === "exceedAction") {
+        next.exceedAction = value === "warn_only" ? "warn_only" : "auto_submit";
+      } else if (field === "enableAiCamera") {
+        next.enableAiCamera = Boolean(value);
+        if (!next.enableAiCamera) next.saveEvidencePhotos = false;
+      } else {
+        next[field] = Boolean(value);
+      }
+      AppState.ebCmsDraftExam.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(next)
+        : next;
+      renderEbCmsEditor();
+    }
+
+    async function saveCurrentAntiCheatAsTeacherDefault() {
+      if (!AppState.ebCmsDraftExam) return;
+      const cfg = ensureDraftAntiCheatConfig();
+      const uid = getCurrentTeacherUid();
+      const saved = await StorageEngine.saveTeacherSettings(uid, cfg);
+      AppState.teacherDefaultAntiCheat = saved;
+      AppState.teacherDefaultAntiCheatSaved = true;
+      renderEbCmsEditor();
+      const desc = window.ExamProctor?.describeAntiCheatConfig?.(saved);
+      showToast(`💾 Đã lưu "${desc?.presetName || "cấu hình"}" làm mặc định riêng cho tài khoản (${uid})!`, "success");
+    }
+
+    function restoreDraftAntiCheatToTeacherDefault() {
+      if (!AppState.ebCmsDraftExam) return;
+      const defCfg = getTeacherDefaultAntiCheat();
+      AppState.ebCmsDraftExam.antiCheatConfig = JSON.parse(JSON.stringify(defCfg));
+      AppState.ebCmsAntiCheatOpen = true;
+      renderEbCmsEditor();
+      const desc = window.ExamProctor?.describeAntiCheatConfig?.(defCfg);
+      showToast(
+        AppState.teacherDefaultAntiCheatSaved
+          ? `↺ Đã khôi phục về mặc định của bạn (${desc?.presetName || ""})!`
+          : `↺ Bạn chưa lưu mặc định riêng — đã khôi phục về chuẩn hệ thống (${desc?.presetName || "Mức 2"})!`,
+        "info"
+      );
+    }
+
+    function renderAntiCheatSettingsAccordion(draft) {
+      const cfg = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(draft?.antiCheatConfig)
+        : getTeacherDefaultAntiCheat();
+      if (draft) draft.antiCheatConfig = cfg;
+      const desc = window.ExamProctor?.describeAntiCheatConfig
+        ? window.ExamProctor.describeAntiCheatConfig(cfg)
+        : { presetName: "Mức 2 • KT Thường xuyên", fullLabel: "Mức 2 – Kiểm tra thường xuyên (Trung bình)", summaryText: "" };
+      const isOpen = Boolean(AppState.ebCmsAntiCheatOpen);
+      const uid = getCurrentTeacherUid();
+      const teacherDefDesc = window.ExamProctor?.describeAntiCheatConfig
+        ? window.ExamProctor.describeAntiCheatConfig(getTeacherDefaultAntiCheat())
+        : { presetName: "Mức 2" };
+
+      const presets = [
+        {
+          id: "level1",
+          badge: "Mức 1 • Nhẹ",
+          title: "Luyện tập (Nhẹ)",
+          detail: "Chỉ trộn đề, cho phép thoát tab tối đa 5 lần (chỉ cảnh báo đỏ), tắt Camera AI.",
+          activeCls: "border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-200",
+          badgeCls: "bg-emerald-100 text-emerald-800"
+        },
+        {
+          id: "level2",
+          badge: "Mức 2 • Mặc định",
+          title: "Kiểm tra thường xuyên",
+          detail: "Bật toàn màn hình, chặn thoát tab (tối đa 3 lần, tự thu bài), tắt Camera AI.",
+          activeCls: "border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-200",
+          badgeCls: "bg-indigo-100 text-indigo-800"
+        },
+        {
+          id: "level3",
+          badge: "Mức 3 • Nghiêm ngặt",
+          title: "Thi học kỳ / Tập trung",
+          detail: "Bật đủ 8 lớp bảo mật, bật Camera AI phát hiện điện thoại/người lạ & chụp ảnh bằng chứng.",
+          activeCls: "border-rose-500 bg-rose-50/80 ring-2 ring-rose-200",
+          badgeCls: "bg-rose-100 text-rose-800"
+        }
+      ];
+
+      const renderSwitchRow = (id, field, label, sub, checked, disabled = false) => `
+        <label for="${id}" class="flex items-center justify-between gap-3 p-3 rounded-xl border ${disabled ? "bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed" : "bg-white border-slate-200 hover:border-indigo-300 cursor-pointer"} transition">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-900">${label}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">${sub}</div>
+          </div>
+          <div class="relative inline-flex items-center shrink-0">
+            <input id="${id}" type="checkbox" class="sr-only peer" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}
+              onchange="updateEbCmsAntiCheatField('${field}', this.checked)" />
+            <div class="w-10 h-5 bg-slate-300 rounded-full peer peer-checked:bg-indigo-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:shadow after:transition-all peer-checked:after:translate-x-5"></div>
+          </div>
+        </label>`;
+
+      return `
+        <div id="antiCheatSettingsCard" class="mb-5 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/50 via-white to-slate-50 shadow-sm overflow-hidden">
+          <button id="antiCheatAccordionToggle" type="button" onclick="toggleEbCmsAntiCheatAccordion()"
+            class="w-full px-4 py-3.5 flex flex-wrap items-center justify-between gap-2.5 text-left hover:bg-indigo-50/70 transition">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="text-sm font-extrabold text-indigo-950">🛡️ Cài đặt Chống gian lận (Anti-Cheat Settings)</span>
+              <span id="antiCheatSummaryBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                cfg.preset === "level3"
+                  ? "bg-rose-100 text-rose-800 border-rose-300"
+                  : (cfg.preset === "level1"
+                      ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                      : (cfg.preset === "custom"
+                          ? "bg-amber-100 text-amber-900 border-amber-300"
+                          : "bg-indigo-100 text-indigo-800 border-indigo-300"))
+              }">${escapeHTML(desc.summaryText)}</span>
+            </div>
+            <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 shrink-0">
+              <span>${isOpen ? "Thu gọn" : "Tùy chỉnh"}</span>
+              <svg class="w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </span>
+          </button>
+
+          ${isOpen ? `
+            <div id="antiCheatAccordionBody" class="px-4 pb-4 pt-3 border-t border-indigo-100 space-y-4">
+              <!-- 1. Chọn nhanh 3 mức độ giám sát (Preset) -->
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">1. Chọn nhanh mức độ giám sát (Preset)</div>
+                  ${cfg.preset === "custom" ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">⚙️ Đang dùng Tùy chỉnh riêng</span>` : ""}
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  ${presets.map(p => {
+                    const active = cfg.preset === p.id;
+                    return `
+                      <button type="button" id="antiCheatPresetBtn_${p.id}" onclick="applyEbCmsAntiCheatPreset('${p.id}')"
+                        class="text-left p-3 rounded-xl border transition ${active ? p.activeCls : "border-slate-200 bg-white hover:border-indigo-300"}">
+                        <div class="flex items-center justify-between gap-1.5 mb-1">
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${p.badgeCls}">${p.badge}</span>
+                          ${active ? `<span class="text-xs font-extrabold text-indigo-700">✓ Đang chọn</span>` : ""}
+                        </div>
+                        <div class="text-xs font-extrabold text-slate-900">${p.title}</div>
+                        <p class="text-[11px] text-slate-600 mt-1 leading-snug">${p.detail}</p>
+                      </button>`;
+                  }).join("")}
+                </div>
+              </div>
+
+              <!-- 2. Tùy chỉnh chi tiết từng tính năng -->
+              <div>
+                <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 mb-2">2. Tùy chỉnh chi tiết (Bật / Tắt từng lớp bảo mật)</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  ${renderSwitchRow(
+                    "acToggleFullscreenTab",
+                    "requireFullscreenAndTabLock",
+                    "Bắt buộc toàn màn hình & Chống chuyển tab",
+                    "Yêu cầu Fullscreen khi thi, phát hiện rời tab, chuyển ứng dụng hoặc chia đôi màn hình > 3 giây.",
+                    cfg.requireFullscreenAndTabLock
+                  )}
+                  ${renderSwitchRow(
+                    "acToggleShuffle",
+                    "shuffleQuestionsAndOptions",
+                    "Trộn thứ tự câu hỏi và đáp án",
+                    "Dùng thuật toán Fisher-Yates đảo ngẫu nhiên câu hỏi và phương án A/B/C/D theo từng học sinh.",
+                    cfg.shuffleQuestionsAndOptions
+                  )}
+                  ${renderSwitchRow(
+                    "acToggleAiCamera",
+                    "enableAiCamera",
+                    "Camera AI giám sát (Cấp 8)",
+                    "Máy tính chạy COCO-SSD (phát hiện điện thoại/sách/nhiều người); Điện thoại chạy nhận diện khuôn mặt nhẹ.",
+                    cfg.enableAiCamera
+                  )}
+                  ${renderSwitchRow(
+                    "acToggleEvidencePhotos",
+                    "saveEvidencePhotos",
+                    "Lưu ảnh bằng chứng vi phạm lên Firebase",
+                    cfg.enableAiCamera
+                      ? "Tự động chụp nén JPEG (0.5) mỗi khi AI phát hiện gian lận và gắn vào Nhật ký vi phạm."
+                      : "Cần bật Camera AI giám sát ở bên trái để kích hoạt chụp ảnh bằng chứng.",
+                    cfg.saveEvidencePhotos,
+                    !cfg.enableAiCamera
+                  )}
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 mt-3">
+                  <div class="sm:col-span-5 bg-white p-3 rounded-xl border border-slate-200">
+                    <label for="acMaxViolationsInput" class="block text-xs font-bold text-slate-900 mb-1">Giới hạn số lần vi phạm tối đa (1 – 10)</label>
+                    <div class="flex items-center gap-2">
+                      <input id="acMaxViolationsInput" type="number" min="1" max="10" value="${cfg.maxViolations}"
+                        onchange="updateEbCmsAntiCheatField('maxViolations', this.value)"
+                        class="w-24 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/40 font-mono text-sm font-extrabold text-indigo-900 text-center" />
+                      <span class="text-xs text-slate-500">lần (mặc định: 3)</span>
+                    </div>
+                  </div>
+                  <div class="sm:col-span-7 bg-white p-3 rounded-xl border border-slate-200">
+                    <label for="acExceedActionSelect" class="block text-xs font-bold text-slate-900 mb-1">Hành động khi vượt ngưỡng vi phạm</label>
+                    <select id="acExceedActionSelect" onchange="updateEbCmsAntiCheatField('exceedAction', this.value)"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800">
+                      <option value="auto_submit" ${cfg.exceedAction === "auto_submit" ? "selected" : ""}>🛑 Tự động khóa và thu bài ngay</option>
+                      <option value="warn_only" ${cfg.exceedAction === "warn_only" ? "selected" : ""}>🔴 Chỉ ghi nhận cảnh báo đỏ (không thu bài)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. Lưu & Khôi phục mặc định theo UID Giáo viên -->
+              <div class="pt-3 border-t border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="text-[11px] text-slate-600">
+                  <span class="font-bold text-indigo-900">Hồ sơ mặc định (${escapeHTML(uid)}):</span>
+                  ${AppState.teacherDefaultAntiCheatSaved
+                    ? `<span class="text-emerald-700 font-bold">Đã lưu • ${escapeHTML(teacherDefDesc.presetName)}</span>`
+                    : `<span class="text-slate-500">Chưa lưu riêng (dùng chuẩn Mức 2)</span>`}
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btnRestoreTeacherDefaultAntiCheat" type="button" onclick="restoreDraftAntiCheatToTeacherDefault()"
+                    class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition">
+                    ↺ Khôi phục về mặc định của tôi
+                  </button>
+                  <button id="btnSaveTeacherDefaultAntiCheat" type="button" onclick="saveCurrentAntiCheatAsTeacherDefault()"
+                    class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition">
+                    💾 Lưu làm mặc định của tôi
+                  </button>
+                </div>
+              </div>
+            </div>` : ""}
+        </div>`;
     }
 
     async function cmsDeleteSelectedBankExam() {
@@ -15126,6 +15518,9 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         savedCopy.title = `Đề thi ${getSubjectMeta(savedCopy.subject).gradeLabel(savedCopy.grade || "12")}`;
       }
       savedCopy.durationMinutes = Math.max(5, Number(savedCopy.durationMinutes) || 45);
+      savedCopy.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
+        ? window.ExamProctor.normalizeAntiCheatConfig(savedCopy.antiCheatConfig)
+        : getTeacherDefaultAntiCheat();
 
       try {
         savedCopy.subject = normalizeSubjectKey(savedCopy.subject, "vatli");
@@ -15389,6 +15784,8 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
             part3: hasAnyPart ? parsedExam.part3 : (cur.part3 || []),
             part4: hasAnyPart ? (parsedExam.part4 || []) : (cur.part4 || [])
           };
+        } else if (!finalExam.antiCheatConfig) {
+          finalExam.antiCheatConfig = getTeacherDefaultAntiCheat();
         }
 
         const attachedImgCount =
@@ -15531,6 +15928,8 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
             ${renderCmsImageField("exam_bank", "root", 0, draft.image, draft.imageCaption, "Hình ảnh tại vị trí câu dẫn của đề")}
           </div>
         </div>
+
+        ${renderAntiCheatSettingsAccordion(draft)}
 
         ${(() => {
           const flags = getAllowedExamParts(draft.subject, draft.grade);

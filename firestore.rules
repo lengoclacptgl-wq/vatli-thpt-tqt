@@ -8,7 +8,8 @@ service cloud.firestore {
         'tqt_exam_bank',
         'tqt_scores',
         'tqt_exam_results',
-        'tqt_activity_logs'
+        'tqt_activity_logs',
+        'teacher_settings'
       ];
     }
   }
