@@ -27,6 +27,7 @@ jobs:
           test -f .firebaserc
           test -f public/index.html
           test -f public/firebase-sync.js
+          test -f public/proctoring.js
           test -f public/word-export.js
           test -f public/vendor/docx.iife.js
           echo "Cấu trúc Firebase Hosting (public/) hợp lệ."

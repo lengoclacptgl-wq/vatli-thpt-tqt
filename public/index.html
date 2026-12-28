@@ -70,6 +70,8 @@
   <!-- Native Word (.docx) Generator (local bundle, A4 Times New Roman) -->
   <script src="/vendor/docx.iife.js"></script>
   <script src="/word-export.js"></script>
+  <!-- 8-Level Hybrid Anti-Cheating & AI Proctoring Engine -->
+  <script src="/proctoring.js"></script>
 
   <style>
     :root {
@@ -279,6 +281,22 @@
       background: #2563eb;
     }
 
+    /* ===================== CHỐNG GIAN LẬN: KHÓA BÔI ĐEN VĂN BẢN ===================== */
+    body.proctor-locked .exam-mobile-surface,
+    body.proctor-locked .exam-q-card,
+    body.proctor-locked .exam-opt-card {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    body.proctor-locked input,
+    body.proctor-locked textarea {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+    }
+
     /* ===================== ULTRA-COMPACT MOBILE EXAM UI (<= 768px) ===================== */
     .mobile-exam-topbar,
     .mobile-exam-title-bar {
@@ -303,7 +321,7 @@
       }
 
       body.exam-focus-mobile #studentPortal {
-        padding: 0 8px 18px !important;
+        padding: 0 8px 84px !important;
         max-width: 100vw !important;
         overflow-x: clip !important;
       }
@@ -1452,12 +1470,51 @@
                   <th class="py-3 px-4 font-semibold">Nguồn / Bài &amp; Đề thi</th>
                   <th class="py-3 px-4 font-semibold text-center">Phần I</th>
                   <th class="py-3 px-4 font-semibold text-center">Phần II</th>
-                  <th class="py-3 px-4 font-semibold text-center">Phần III</th>
+                  <th class="py-3 px-4 font-semibold text-center">Phần III / TL</th>
+                  <th class="py-3 px-4 font-semibold text-center">Thiết bị &amp; Vi phạm</th>
                   <th class="py-3 px-4 font-semibold text-center">Tổng điểm</th>
                   <th class="py-3 px-4 font-semibold text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="liveScoreTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- LIVE PROCTORING MONITOR PANEL (GIÁM SÁT PHÒNG THI 8 CẤP + ĐÌNH CHỈ TỪ XA) -->
+        <div id="liveProctorPanel" class="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+          <div class="p-5 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-3 bg-indigo-50/50">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-extrabold text-indigo-950 text-base">🛡️ Giám sát phòng thi trực tiếp (Chống gian lận 8 cấp)</h3>
+                <span id="liveProctorActiveBadge" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold">0 thí sinh đang thi</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">Theo dõi thiết bị (Máy tính / Điện thoại / Không Camera), số lần vi phạm, xem ảnh bằng chứng AI và Đình chỉ / Thu bài ngay từ xa.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="renderLiveProctorTable()"
+                class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition">
+                ↻ Cập nhật giám sát
+              </button>
+              <button type="button" onclick="clearFinishedProctorSessions()"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-semibold transition">
+                Dọn phiên đã xong
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[340px] overflow-y-auto custom-scrollbar">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="py-2.5 px-4 font-semibold">Thí sinh &amp; Lớp</th>
+                  <th class="py-2.5 px-4 font-semibold">Đề thi</th>
+                  <th class="py-2.5 px-4 font-semibold">Thiết bị &amp; Camera AI</th>
+                  <th class="py-2.5 px-4 font-semibold text-center">Vi phạm</th>
+                  <th class="py-2.5 px-4 font-semibold text-center">Trạng thái</th>
+                  <th class="py-2.5 px-4 font-semibold text-right">Điều khiển giám sát</th>
+                </tr>
+              </thead>
+              <tbody id="liveProctorTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
         </div>
@@ -2130,6 +2187,22 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       </div>
       <div id="scoreDetailBody" class="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-4 text-sm"></div>
       <div id="scoreDetailFooter" class="hidden shrink-0 border-t border-indigo-200 bg-indigo-50/90 px-5 sm:px-6 py-3.5"></div>
+    </div>
+  </div>
+
+  <!-- Violation Log & AI Camera Evidence Modal (for Teacher) -->
+  <div id="violationLogModal" onclick="if (event.target === this) closeViolationLogModal()"
+    class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-rose-200">
+      <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-rose-100 bg-rose-50/70 shrink-0">
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-rose-950">🛡️ Nhật ký Vi phạm &amp; Ảnh bằng chứng AI</h3>
+          <p id="violationLogSubtitle" class="text-xs text-rose-700 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeViolationLogModal()" aria-label="Đóng nhật ký vi phạm"
+          class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-700 font-bold">✕</button>
+      </div>
+      <div id="violationLogBody" class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-3 text-sm"></div>
     </div>
   </div>
 
@@ -7223,6 +7296,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
               AppState.activityLogs = items.slice(0, 120);
               this.writeLocal(LS_KEYS.ACTIVITY_LOG, AppState.activityLogs);
               this.onDataChange?.("activity");
+            } else if (type === "active_sessions" && Array.isArray(items)) {
+              AppState.activeExamSessions = items;
+              this.onDataChange?.("active_sessions");
             }
           },
           onStatusChange: (status) => {
@@ -7262,6 +7338,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         AppState.scores = this.readLocal(LS_KEYS.SCORES, []);
         AppState.examResults = this.readLocal(LS_KEYS.EXAM_RESULTS, []);
         AppState.activityLogs = this.readLocal(LS_KEYS.ACTIVITY_LOG, []);
+        AppState.activeExamSessions = window.ExamProctor?.readLocalSessions?.() || [];
 
         window.addEventListener("storage", (e) => {
           if (e.key === LS_KEYS.STUDENTS) {
@@ -7282,6 +7359,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           } else if (e.key === LS_KEYS.ACTIVITY_LOG) {
             AppState.activityLogs = this.readLocal(LS_KEYS.ACTIVITY_LOG, []);
             this.onDataChange?.("activity");
+          } else if (e.key === "vlcn_tqt_active_sessions_v1") {
+            AppState.activeExamSessions = window.ExamProctor?.readLocalSessions?.() || [];
+            this.onDataChange?.("active_sessions");
           }
         });
 
@@ -7536,6 +7616,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       examBank: [],
       examResults: [],
       onlineUsers: [],
+      activeExamSessions: [],
       // Student state
       studentSubject: "vatli", // "vatli" | "congnghe"
       studentMode: "lessons", // "lessons" | "exam_bank"
@@ -8550,6 +8631,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
     function handleLogout() {
       stopExamTimer();
       stopBankExamTimer();
+      window.ExamProctor?.stopSession(true, "exited");
       AppState.activeBankExamDraft = null;
       if (AppState.user) {
         const who = AppState.user.role === "teacher"
@@ -10145,6 +10227,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         }
       } else {
         stopBankExamTimer();
+        window.ExamProctor?.stopSession?.(true, "exited");
         if (AppState.user && AppState.user.role === "student") {
           StorageEngine.registerPresence(AppState.user, "Đang học & ôn tập theo bài");
         }
@@ -10540,20 +10623,65 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           p1: {},
           p2: {},
           p3: {},
+          p4: {},
+          p4Files: {},
+          shuffleOrder: window.ExamProctor?.createShuffleOrder ? window.ExamProctor.createShuffleOrder(exam) : null,
+          violations: 0,
+          violationLogs: [],
           submittedResult: null
         };
+      } else if (!draft.shuffleOrder && window.ExamProctor?.createShuffleOrder) {
+        draft.shuffleOrder = window.ExamProctor.createShuffleOrder(exam);
       }
 
       AppState.activeBankExamDraft = draft;
       saveBankExamDraft();
       renderExamBankWorkspace();
       startBankExamTimer();
+
+      // Khởi động hệ thống chống gian lận 8 cấp (Toàn màn hình, khóa phím/copy, 1 thiết bị, serverTimestamp, Camera AI thích ứng)
+      if (window.ExamProctor) {
+        window.ExamProctor.startSession({
+          examId: exam.id,
+          examTitle: exam.title,
+          subject: exam.subject || "vatli",
+          grade: String(exam.grade),
+          studentName: name,
+          className: cls,
+          durationSec,
+          existingViolations: Number(draft.violations || 0),
+          existingLogs: Array.isArray(draft.violationLogs) ? draft.violationLogs : [],
+          onServerTimeSync: (elapsedServerSec) => {
+            if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
+            const serverRemaining = Math.max(0, AppState.activeBankExamDraft.durationSec - elapsedServerSec);
+            if (Math.abs(AppState.activeBankExamDraft.remainingSec - serverRemaining) > 12) {
+              AppState.activeBankExamDraft.remainingSec = serverRemaining;
+              saveBankExamDraft();
+            }
+          },
+          onStateChange: (summary) => {
+            if (!AppState.activeBankExamDraft) return;
+            AppState.activeBankExamDraft.violations = summary.violationCount;
+            AppState.activeBankExamDraft.violationLogs = summary.violationLogs;
+            saveBankExamDraft();
+            const vpBadge = document.getElementById("ebProctorStatusStrip");
+            if (vpBadge) {
+              vpBadge.textContent = `🛡️ Giám sát 8 cấp • ${summary.deviceLabel} • Vi phạm: ${summary.violationCount}/${window.ExamProctor.MAX_VIOLATIONS}`;
+            }
+          },
+          onForceSubmit: (forceMeta) => {
+            submitActiveBankExam(false, forceMeta);
+          }
+        });
+      }
+
       window.scrollTo({ top: 0, behavior: "smooth" });
-      showToast(`Bắt đầu làm đề (${exam.durationMinutes || 45} phút). Chúc ${name} làm bài thật tốt!`, "success");
+      showToast(`Bắt đầu làm đề (${exam.durationMinutes || 45} phút) — Đã kích hoạt chống gian lận 8 cấp & trộn đề Fisher-Yates!`, "success");
     }
 
     function exitBankExamView() {
       stopBankExamTimer();
+      window.ExamProctor?.stopSession(true, "exited");
       AppState.activeBankExamDraft = null;
       renderExamBankWorkspace();
     }
@@ -10562,6 +10690,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const exam = getSelectedBankExam();
       if (!exam) return;
       stopBankExamTimer();
+      window.ExamProctor?.stopSession(true, "exited");
       localStorage.removeItem(getBankDraftKey(exam.id));
       AppState.activeBankExamDraft = null;
       renderExamBankWorkspace();
@@ -10616,12 +10745,27 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       modal.classList.remove("flex");
     }
 
-    async function submitActiveBankExam(isAutoTimeout = false) {
+    async function submitActiveBankExam(isAutoTimeout = false, proctorForceMeta = null) {
       closeBankExamConfirmModal();
       const exam = getSelectedBankExam();
       const draft = AppState.activeBankExamDraft;
       if (!exam || !draft || draft.submittedResult) return;
       stopBankExamTimer();
+
+      const proctorSummary = proctorForceMeta?.summary || (window.ExamProctor?.active ? window.ExamProctor.getSummaryForResult() : {
+        deviceType: window.ExamProctor?.detectDeviceProfile?.().deviceType || "Máy tính",
+        deviceLabel: window.ExamProctor?.deviceLabel || "💻 Máy tính",
+        hasCamera: Boolean(window.ExamProctor?.hasCamera),
+        cameraStatus: window.ExamProctor?.cameraStatus || "Không có Camera",
+        violationCount: Number(draft.violations || 0),
+        violationLogs: Array.isArray(draft.violationLogs) ? draft.violationLogs : [],
+        cheatingFlag: proctorForceMeta?.cheatingFlag || ""
+      });
+      if (proctorForceMeta?.cheatingFlag) {
+        proctorSummary.cheatingFlag = proctorForceMeta.cheatingFlag;
+      }
+      const finalSessionStatus = proctorForceMeta ? (proctorForceMeta.reason?.includes("đình chỉ") ? "suspended" : "violated") : "submitted";
+      window.ExamProctor?.stopSession(true, finalSessionStatus);
 
       let rawP1 = 0, rawP2 = 0, rawP3 = 0;
       const wrongQuestions = [];
@@ -10714,10 +10858,17 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         maxRawScore: Number(maxRawScore.toFixed(2)),
         isScaled,
         durationSec,
-        autoSubmitted: Boolean(isAutoTimeout),
+        autoSubmitted: Boolean(isAutoTimeout || proctorForceMeta),
         wrongQuestions,
         breakdown764,
-        essaySubmissions
+        essaySubmissions,
+        deviceType: proctorSummary.deviceType || "Máy tính",
+        deviceLabel: proctorSummary.deviceLabel || "💻 Máy tính",
+        hasCamera: Boolean(proctorSummary.hasCamera),
+        cameraStatus: proctorSummary.cameraStatus || "Không có Camera",
+        violationCount: Number(proctorSummary.violationCount || 0),
+        violationLogs: Array.isArray(proctorSummary.violationLogs) ? proctorSummary.violationLogs : [],
+        cheatingFlag: proctorSummary.cheatingFlag || ""
       };
 
       draft.submittedResult = resultRecord;
@@ -10839,9 +10990,13 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       syncMobileExamFocusMode();
       const submitted = draft.submittedResult;
       const ebFlags = getAllowedExamParts(exam.subject, exam.grade);
-      const p1 = exam.part1 || [];
-      const p2 = exam.part2 || [];
-      const p3 = ebFlags.hasPart3 ? (exam.part3 || []) : [];
+      const shuffleOrder = draft.shuffleOrder || null;
+      const rawP1 = exam.part1 || [];
+      const rawP2 = exam.part2 || [];
+      const rawP3 = ebFlags.hasPart3 ? (exam.part3 || []) : [];
+      const p1 = (shuffleOrder && window.ExamProctor?.reorderByIds) ? window.ExamProctor.reorderByIds(rawP1, shuffleOrder.p1Ids) : rawP1;
+      const p2 = (shuffleOrder && window.ExamProctor?.reorderByIds) ? window.ExamProctor.reorderByIds(rawP2, shuffleOrder.p2Ids) : rawP2;
+      const p3 = (shuffleOrder && window.ExamProctor?.reorderByIds) ? window.ExamProctor.reorderByIds(rawP3, shuffleOrder.p3Ids) : rawP3;
       const p4 = ebFlags.hasPart4 && Array.isArray(exam.part4) ? exam.part4 : [];
       const p1Done = p1.filter(q => draft.p1[q.id] !== undefined).length;
       const p2Done = p2.filter(q => Object.keys(draft.p2[q.id] || {}).length === (q.statements || []).length).length;
@@ -10854,16 +11009,19 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const totalQ = p1.length + p2.length + p3.length + p4.length;
       const doneQ = p1Done + p2Done + p3Done + p4Done;
       const mobileStudentInfo = `${String(draft.studentName || "Học sinh").toUpperCase()} (${draft.className || ""}) • ${doneQ}/${totalQ}`;
+      const curVpCount = Number(window.ExamProctor?.active ? window.ExamProctor.violations : (draft.violations || 0));
+      const curDeviceLbl = window.ExamProctor?.active ? window.ExamProctor.deviceLabel : "🛡️ Chống gian lận 8 cấp";
 
       const resultBanner = submitted ? `
-        <div class="bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 text-white rounded-2xl p-6 shadow-lg mb-6">
+        <div class="bg-gradient-to-br ${submitted.cheatingFlag ? 'from-rose-800 via-rose-700 to-red-800' : 'from-emerald-800 via-emerald-700 to-teal-700'} text-white rounded-2xl p-6 shadow-lg mb-6">
+          ${submitted.cheatingFlag ? `<div class="mb-3 px-3.5 py-2 rounded-xl bg-white/15 border border-white/30 text-xs sm:text-sm font-extrabold">🚫 ${escapeHTML(submitted.cheatingFlag)} — Số lần vi phạm ghi nhận: ${Number(submitted.violationCount || 0)}</div>` : ""}
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div class="text-xs uppercase tracking-wider text-emerald-200 font-bold mb-1">
-                Kết quả Kho Đề Thi — ${escapeHTML(submitted.examCategory)} ${submitted.autoSubmitted ? "(Tự động nộp khi hết giờ)" : ""}
+                Kết quả Kho Đề Thi — ${escapeHTML(submitted.examCategory)} ${submitted.autoSubmitted ? "(Tự động thu bài)" : ""}
               </div>
               <h3 class="text-2xl font-extrabold">${escapeHTML(submitted.studentName)} • Lớp ${escapeHTML(submitted.className)}</h3>
-              <p class="text-sm text-emerald-100 mt-1">${escapeHTML(exam.title)} • Thời gian làm: ${fmtTime(submitted.durationSec)}</p>
+              <p class="text-sm text-emerald-100 mt-1">${escapeHTML(exam.title)} • Thời gian làm: ${fmtTime(submitted.durationSec)} • ${escapeHTML(submitted.deviceLabel || "")}</p>
             </div>
             <div class="bg-white/15 backdrop-blur border border-white/25 rounded-2xl px-6 py-4 text-center">
               <div class="text-xs uppercase text-emerald-100 font-semibold">Tổng điểm</div>
@@ -10893,6 +11051,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           <div>
             <div class="font-extrabold text-slate-900 text-sm sm:text-base">${escapeHTML(exam.title)}</div>
             <div class="text-xs text-slate-600">Thí sinh: <strong>${escapeHTML(draft.studentName)}</strong> (${escapeHTML(draft.className)}) • Đã trả lời: <strong>${doneQ}/${totalQ} câu</strong></div>
+            <div id="ebProctorStatusStrip" class="text-[11px] font-bold ${curVpCount > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">🛡️ Giám sát 8 cấp • ${escapeHTML(curDeviceLbl)} • Đề đã trộn Fisher-Yates • Vi phạm: ${curVpCount}/${window.ExamProctor?.MAX_VIOLATIONS || 3}</div>
           </div>
           <div class="flex items-center gap-3">
             <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
@@ -10916,10 +11075,14 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
             <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h4>
-            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi.</p>
+            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi (câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh).</p>
           </div>
           ${p1.map((q, idx) => {
             const chosen = draft.p1[q.id];
+            const rawOpts = Array.isArray(q.options) ? q.options : [];
+            const optOrder = (shuffleOrder?.p1OptMaps?.[q.id] && shuffleOrder.p1OptMaps[q.id].length === rawOpts.length)
+              ? shuffleOrder.p1OptMaps[q.id]
+              : rawOpts.map((_, i) => i);
             return `
               <div class="exam-q-card p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -10929,20 +11092,21 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
                 <p class="exam-q-text font-semibold text-slate-900 leading-relaxed">${escapeHTML(q.question)}</p>
                 ${renderBioItemFiguresHtml(q)}
                 <div class="exam-opt-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  ${(q.options || []).map((opt, oi) => {
-                    const isSelected = chosen === oi;
+                  ${optOrder.map((origOi, displayPos) => {
+                    const opt = rawOpts[origOi];
+                    const isSelected = chosen === origOi;
                     let cls = "border-slate-200 bg-white hover:border-emerald-400 text-slate-800";
                     if (submitted) {
-                      if (oi === q.answer) cls = "border-emerald-500 bg-emerald-50 text-emerald-900 font-bold";
+                      if (origOi === q.answer) cls = "border-emerald-500 bg-emerald-50 text-emerald-900 font-bold";
                       else if (isSelected) cls = "border-rose-400 bg-rose-50 text-rose-900";
                     } else if (isSelected) {
                       cls = "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold ring-2 ring-emerald-200";
                     }
                     return `
-                      <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP1('${escapeHTML(q.id)}', ${oi})"
+                      <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP1('${escapeHTML(q.id)}', ${origOi})"
                         class="exam-opt-card text-left px-3.5 py-2.5 rounded-xl border transition text-sm flex items-start gap-2.5 ${cls}">
-                        <span class="exam-opt-badge w-6 h-6 rounded-full border shrink-0 flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${["A", "B", "C", "D"][oi]}</span>
-                        <span class="leading-snug flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, oi)}</span>
+                        <span class="exam-opt-badge w-6 h-6 rounded-full border shrink-0 flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${["A", "B", "C", "D"][displayPos] || displayPos + 1}</span>
+                        <span class="leading-snug flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, origOi)}</span>
                       </button>`;
                   }).join("")}
                 </div>
@@ -11058,7 +11222,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-bold text-indigo-900">📎 Nộp bài làm bằng Ảnh / PDF / Word (${attachedFiles.length}/3 tệp)</span>
                     ${!submitted ? `
-                      <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm">
+                      <label onclick="window.__tqtSuppressBlurUntil = Date.now() + 20000;" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm">
                         <span>+ Chọn Ảnh / PDF / Word</span>
                         <input type="file" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif,image/*"
                           onchange="handleBankExamEssayFileUpload(event, '${escapeHTML(q.id)}')" class="hidden" />
@@ -11504,7 +11668,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const tbody = document.getElementById("liveScoreTableBody");
       if (!tbody) return;
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-sm text-slate-400">Không tìm thấy bản ghi điểm nào phù hợp bộ lọc.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="py-10 text-center text-sm text-slate-400">Không tìm thấy bản ghi điểm nào phù hợp bộ lọc.</td></tr>`;
       } else {
         tbody.innerHTML = filtered.map(s => {
           const scoreBadge = s.total >= 8
@@ -11525,15 +11689,37 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
                 ? `<div class="mt-1"><span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">✓ Đã chấm TL (${fmtScore(s.essayTotal || 0)}đ)</span></div>`
                 : `<div class="mt-1"><span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">⏳ Chờ chấm TL</span></div>`)
             : "";
+
+          const vpCount = Number(s.violationCount || 0);
+          const vLogs = Array.isArray(s.violationLogs) ? s.violationLogs : [];
+          const devLabel = s.deviceLabel || (s.deviceType ? `${s.deviceType}${s.hasCamera === false ? " (Không Camera)" : ""}` : "");
+          const hasProctorInfo = Boolean(devLabel || vpCount > 0 || vLogs.length > 0 || s.cheatingFlag);
+          const vpBadgeClass = s.cheatingFlag || vpCount > 3
+            ? "bg-rose-100 text-rose-800 border-rose-300"
+            : (vpCount > 0 ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-emerald-50 text-emerald-700 border-emerald-200");
+          const proctorCell = hasProctorInfo
+            ? `<div class="flex flex-col items-center gap-1">
+                ${devLabel ? `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold max-w-[165px] truncate" title="${escapeHTML(devLabel)}">${escapeHTML(devLabel)}</span>` : ""}
+                <div class="flex flex-wrap items-center justify-center gap-1">
+                  <span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${vpBadgeClass}">VP: ${vpCount}</span>
+                  ${vLogs.length > 0
+                    ? `<button type="button" onclick="openScoreViolationLogModal('${escapeHTML(s.id)}', '${s.source}')" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold transition">📋 Nhật ký (${vLogs.length})</button>`
+                    : ""}
+                </div>
+                ${s.cheatingFlag ? `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">🚫 ${escapeHTML(s.cheatingFlag)}</span>` : ""}
+              </div>`
+            : `<span class="text-xs text-slate-400">—</span>`;
+
           return `
-            <tr class="hover:bg-slate-50/90 transition">
+            <tr class="hover:bg-slate-50/90 transition ${s.cheatingFlag ? "bg-rose-50/40" : ""}">
               <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap font-mono">${fmtDateTime(s.timestamp)}</td>
               <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${escapeHTML(s.studentName)}</td>
               <td class="py-3 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">${escapeHTML(s.className)}</span></td>
-              <td class="py-3 px-4 text-xs text-slate-700 max-w-[290px] truncate" title="${escapeHTML(s.itemTitle)}">${srcPill}${escapeHTML(s.itemTitle)}</td>
+              <td class="py-3 px-4 text-xs text-slate-700 max-w-[260px] truncate" title="${escapeHTML(s.itemTitle)}">${srcPill}${escapeHTML(s.itemTitle)}</td>
               <td class="py-3 px-4 text-center font-mono text-xs text-slate-700">${fmtScore(s.p1)}</td>
               <td class="py-3 px-4 text-center font-mono text-xs text-slate-700">${fmtScore(s.p2)}</td>
               <td class="py-3 px-4 text-center font-mono text-xs text-slate-700">${p3OrEssayCell}</td>
+              <td class="py-3 px-3 text-center">${proctorCell}</td>
               <td class="py-3 px-4 text-center">
                 <span class="px-2.5 py-1 rounded-full font-mono text-xs font-extrabold ${scoreBadge}">${fmtScore(s.total)}</span>
                 ${essayStatusBadge}
@@ -11546,9 +11732,271 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         }).join("");
       }
 
+      renderLiveProctorTable();
       renderDashboardCharts(filtered);
       renderSubmissionStatusPanel();
       renderRealtimeReportExtras();
+    }
+
+    /* ---------- GIÁM SÁT PHÒNG THI 8 CẤP, NHẬT KÝ VI PHẠM & ĐÌNH CHỈ TỪ XA ---------- */
+    window.__violationEvidenceMap = {};
+
+    function getMergedProctorSessions() {
+      const map = new Map();
+      const localList = window.ExamProctor?.readLocalSessions?.() || [];
+      const remoteList = Array.isArray(AppState.activeExamSessions) ? AppState.activeExamSessions : [];
+      const all = [...localList, ...remoteList];
+      all.forEach((sess) => {
+        if (!sess || !sess.sessionKey) return;
+        const prev = map.get(sess.sessionKey);
+        if (!prev) {
+          map.set(sess.sessionKey, sess);
+          return;
+        }
+        const prevTs = Number(prev.lastHeartbeatClient || prev.suspendedAt || prev.startedAtClient || 0);
+        const curTs = Number(sess.lastHeartbeatClient || sess.suspendedAt || sess.startedAtClient || 0);
+        const curTerminal = sess.status === "suspended" || sess.status === "submitted" || sess.status === "exited";
+        const prevTerminal = prev.status === "suspended" || prev.status === "submitted" || prev.status === "exited";
+        if ((curTerminal && !prevTerminal) || curTs >= prevTs) {
+          map.set(sess.sessionKey, { ...prev, ...sess });
+        }
+      });
+      return Array.from(map.values()).sort((a, b) => {
+        const rank = (s) => s.status === "in_progress" ? 0 : (s.status === "suspended" ? 1 : 2);
+        const rDiff = rank(a) - rank(b);
+        if (rDiff !== 0) return rDiff;
+        return Number(b.lastHeartbeatClient || b.startedAtClient || 0) - Number(a.lastHeartbeatClient || a.startedAtClient || 0);
+      });
+    }
+
+    function renderLiveProctorTable() {
+      const tbody = document.getElementById("liveProctorTableBody");
+      const badge = document.getElementById("liveProctorActiveBadge");
+      if (!tbody) return;
+
+      const sessions = getMergedProctorSessions();
+      const now = Date.now();
+      const activeCount = sessions.filter(s => s.status === "in_progress" && (now - Number(s.lastHeartbeatClient || s.startedAtClient || 0)) < 180000).length;
+
+      if (badge) {
+        badge.textContent = `${activeCount} thí sinh đang thi`;
+        badge.className = activeCount > 0
+          ? "px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold"
+          : "px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold";
+      }
+
+      if (!sessions.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs sm:text-sm text-slate-400">Chưa có thí sinh nào đang làm bài thi có bật giám sát 8 cấp. Khi học sinh bấm "Bắt đầu làm bài", phiên giám sát sẽ hiện trực tiếp tại đây.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sessions.map((s) => {
+        const vp = Number(s.violations || 0);
+        const maxVp = Number(s.maxViolations || 3);
+        const logs = Array.isArray(s.violationLogs) ? s.violationLogs : [];
+        const evidenceCount = logs.filter(l => l && l.evidenceImage).length;
+        const isLive = s.status === "in_progress" && (now - Number(s.lastHeartbeatClient || s.startedAtClient || 0)) < 180000;
+        const isSuspended = s.status === "suspended" || s.remoteCommand === "FORCE_SUBMIT";
+
+        let statusHtml = "";
+        if (isSuspended) {
+          statusHtml = `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-extrabold">🛑 Đã đình chỉ</span>`;
+        } else if (isLive) {
+          statusHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Đang làm bài</span>`;
+        } else if (s.status === "submitted") {
+          statusHtml = `<span class="inline-block px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold">✓ Đã nộp bài</span>`;
+        } else {
+          statusHtml = `<span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">Đã thoát / Nghỉ</span>`;
+        }
+
+        const devLabel = s.deviceLabel || (s.deviceType ? `${s.deviceType}${s.hasCamera === false ? " (Không có Camera)" : ""}` : "💻 Máy tính");
+        const camBadge = s.hasCamera
+          ? `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">📷 ${escapeHTML(s.cameraStatus || "Đang giám sát AI")}</span>`
+          : `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-300 text-[10px] font-bold">🖥️ Không có Camera</span>`;
+        const vpClass = vp > maxVp || s.cheatingFlag
+          ? "bg-rose-600 text-white"
+          : (vp > 0 ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-emerald-50 text-emerald-700 border border-emerald-200");
+        const safeKey = escapeHTML(s.sessionKey);
+
+        return `
+          <tr class="hover:bg-indigo-50/40 transition ${isSuspended || vp > maxVp ? "bg-rose-50/50" : ""}">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <div class="font-bold text-slate-900">${escapeHTML(s.studentName || "Học sinh")}</div>
+              <div class="text-[11px] text-slate-500">Lớp <b>${escapeHTML(s.className || "—")}</b> • ${fmtDateTime(s.lastHeartbeatClient || s.startedAtClient)}</div>
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-700 max-w-[220px] truncate" title="${escapeHTML(s.examTitle || "")}">
+              <div class="font-semibold truncate">${escapeHTML(s.examTitle || s.examId || "Đề thi")}</div>
+              ${s.cheatingFlag ? `<div class="text-[10px] font-extrabold text-rose-700 mt-0.5">🚫 ${escapeHTML(s.cheatingFlag)}</div>` : ""}
+            </td>
+            <td class="py-3 px-4">
+              <div class="text-xs font-bold text-slate-800">${escapeHTML(devLabel)}</div>
+              <div class="mt-0.5">${camBadge}</div>
+            </td>
+            <td class="py-3 px-4 text-center whitespace-nowrap">
+              <span class="inline-block px-2.5 py-0.5 rounded-full font-mono text-xs font-extrabold ${vpClass}">${vp}/${maxVp}</span>
+              ${evidenceCount > 0 ? `<div class="text-[10px] font-bold text-rose-700 mt-0.5">📸 ${evidenceCount} ảnh AI</div>` : ""}
+            </td>
+            <td class="py-3 px-4 text-center whitespace-nowrap">${statusHtml}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+              <button type="button" onclick="openSessionViolationLogModal('${safeKey}')"
+                class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition">
+                🔍 Nhật ký &amp; Ảnh AI (${logs.length})
+              </button>
+              ${isLive && !isSuspended
+                ? `<button type="button" onclick="suspendStudentFromDashboard('${safeKey}')"
+                    class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition">
+                    🛑 Đình chỉ / Thu bài ngay
+                  </button>`
+                : ""}
+            </td>
+          </tr>`;
+      }).join("");
+    }
+
+    function openViolationEvidenceLightbox(evidenceKey) {
+      const item = window.__violationEvidenceMap?.[evidenceKey];
+      if (!item || !item.src) return;
+      openImageLightboxWithSrc(item.src, item.caption || "Ảnh bằng chứng AI giám sát phòng thi", item.filename || "bang-chung-ai.jpg");
+    }
+
+    function openViolationLogModal(title, subtitle, logs, metaInfo = null) {
+      const modal = document.getElementById("violationLogModal");
+      const subEl = document.getElementById("violationLogSubtitle");
+      const bodyEl = document.getElementById("violationLogBody");
+      if (!modal || !bodyEl) return;
+
+      window.__violationEvidenceMap = {};
+      if (subEl) subEl.textContent = subtitle || title || "";
+
+      const list = Array.isArray(logs) ? logs : [];
+      const metaHtml = metaInfo ? `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <div><span class="text-slate-500 block">Thiết bị &amp; Camera</span><b class="text-slate-900">${escapeHTML(metaInfo.deviceLabel || "—")}</b></div>
+          <div><span class="text-slate-500 block">Số lần vi phạm</span><b class="${Number(metaInfo.violationCount || 0) > 0 ? "text-rose-700" : "text-emerald-700"}">${Number(metaInfo.violationCount || 0)} lần</b></div>
+          <div><span class="text-slate-500 block">Trạng thái quy chế</span><b class="${metaInfo.cheatingFlag ? "text-rose-700" : "text-emerald-700"}">${escapeHTML(metaInfo.cheatingFlag || "Bình thường")}</b></div>
+        </div>` : "";
+
+      if (!list.length) {
+        bodyEl.innerHTML = `${metaHtml}<div class="py-10 text-center text-sm text-emerald-700 font-semibold bg-emerald-50/70 border border-emerald-200 rounded-2xl">✅ Thí sinh này chưa ghi nhận vi phạm quy chế nào.</div>`;
+      } else {
+        bodyEl.innerHTML = `${metaHtml}` + list.map((item, idx) => {
+          const evKey = `ev_${idx}_${Date.now()}`;
+          const hasImg = Boolean(item.evidenceImage);
+          if (hasImg) {
+            window.__violationEvidenceMap[evKey] = {
+              src: item.evidenceImage,
+              caption: `[Lần #${item.count || (idx + 1)} • ${fmtDateTime(item.timestamp)}] ${item.reason || ""}`,
+              filename: `bang-chung-vi-pham-${idx + 1}.jpg`
+            };
+          }
+          const srcLabel = item.source === "ai"
+            ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold">🤖 AI Camera</span>`
+            : (item.source === "remote"
+                ? `<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-extrabold">🛑 Lệnh Giáo viên</span>`
+                : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">🛡️ Hệ thống 7 lớp</span>`);
+          return `
+            <div class="p-3.5 rounded-2xl border border-rose-200 bg-rose-50/40 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-mono text-[11px] font-extrabold">Vi phạm #${item.count || (idx + 1)}</span>
+                  ${srcLabel}
+                </div>
+                <span class="font-mono text-xs text-slate-500">${fmtDateTime(item.timestamp)}</span>
+              </div>
+              <div class="text-sm font-bold text-rose-950">${escapeHTML(item.reason || "Vi phạm quy chế phòng thi")}</div>
+              ${hasImg ? `
+                <div class="pt-1">
+                  <img src="${item.evidenceImage}" alt="Ảnh bằng chứng AI" onclick="openViolationEvidenceLightbox('${evKey}')"
+                    class="max-h-48 rounded-xl border border-rose-300 shadow-sm cursor-zoom-in hover:opacity-95 transition" />
+                  <p class="text-[11px] text-slate-500 mt-1">Bấm vào ảnh để phóng to rõ nét / xoay / tải về máy.</p>
+                </div>` : ""}
+            </div>`;
+        }).join("");
+      }
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function openScoreViolationLogModal(scoreId, source = "ALL") {
+      const s = getCombinedScoreRecords(source === "lesson" || source === "exam_bank" ? source : "ALL").find(x => x.id === scoreId);
+      if (!s) return;
+      openViolationLogModal(
+        s.studentName,
+        `${s.studentName} (${s.className}) — ${s.itemTitle}`,
+        s.violationLogs || [],
+        {
+          deviceLabel: s.deviceLabel || s.deviceType || "—",
+          violationCount: Number(s.violationCount || (s.violationLogs || []).length || 0),
+          cheatingFlag: s.cheatingFlag || ""
+        }
+      );
+    }
+
+    function openSessionViolationLogModal(sessionKey) {
+      const s = getMergedProctorSessions().find(x => x.sessionKey === sessionKey);
+      if (!s) return;
+      openViolationLogModal(
+        s.studentName,
+        `${s.studentName || "Học sinh"} (${s.className || "—"}) — ${s.examTitle || s.examId || ""}`,
+        s.violationLogs || [],
+        {
+          deviceLabel: s.deviceLabel || s.deviceType || "—",
+          violationCount: Number(s.violations || (s.violationLogs || []).length || 0),
+          cheatingFlag: s.cheatingFlag || (s.status === "suspended" ? "Bị đình chỉ từ xa" : "")
+        }
+      );
+    }
+
+    function closeViolationLogModal() {
+      const modal = document.getElementById("violationLogModal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+    }
+
+    async function suspendStudentFromDashboard(sessionKey) {
+      const s = getMergedProctorSessions().find(x => x.sessionKey === sessionKey);
+      const label = s ? `${s.studentName} (${s.className}) — ${s.examTitle || ""}` : sessionKey;
+      if (!confirm(`Xác nhận ĐÌNH CHỈ / THU BÀI NGAY từ xa đối với thí sinh:\n${label}\n\nBài thi của học sinh sẽ bị khóa lập tức và tự động nộp lên Firebase.`)) {
+        return;
+      }
+      try {
+        await window.ExamProctor?.suspendStudentSessionRemotely?.(sessionKey);
+        if (s) {
+          s.status = "suspended";
+          s.remoteCommand = "FORCE_SUBMIT";
+          s.cheatingFlag = "Bị đình chỉ / thu bài từ xa bởi Giáo viên";
+        }
+        AppState.activeExamSessions = (AppState.activeExamSessions || []).map(x =>
+          x.sessionKey === sessionKey
+            ? { ...x, status: "suspended", remoteCommand: "FORCE_SUBMIT", cheatingFlag: "Bị đình chỉ / thu bài từ xa bởi Giáo viên" }
+            : x
+        );
+        StorageEngine.logActivity("Giáo viên (admin)", `Đình chỉ / thu bài từ xa: ${label}`);
+        renderLiveProctorTable();
+        showToast(`🛑 Đã gửi lệnh Đình chỉ / Thu bài ngay tới ${s?.studentName || "thí sinh"}!`, "warning");
+      } catch (err) {
+        showToast("Không gửi được lệnh đình chỉ: " + (err?.message || err), "error");
+      }
+    }
+
+    async function clearFinishedProctorSessions() {
+      const all = getMergedProctorSessions();
+      const finished = all.filter(s => s.status !== "in_progress");
+      const activeOnly = all.filter(s => s.status === "in_progress");
+      try {
+        localStorage.setItem("vlcn_tqt_active_sessions_v1", JSON.stringify(activeOnly));
+      } catch {}
+      if (window.FirebaseSync?.isConnected?.() && typeof window.FirebaseSync.clearExamSession === "function") {
+        for (const s of finished) {
+          await window.FirebaseSync.clearExamSession(s.sessionKey).catch(() => {});
+        }
+      }
+      AppState.activeExamSessions = (AppState.activeExamSessions || []).filter(s => s.status === "in_progress");
+      renderLiveProctorTable();
+      showToast(`Đã dọn ${finished.length} phiên thi đã hoàn thành khỏi bảng giám sát.`, "success");
     }
 
     function renderDashboardCharts(scores) {
@@ -12200,14 +12648,18 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           "Trạng thái Tự luận": hasEssay ? (s.essayGraded ? "Đã chấm tự luận" : "Chờ chấm tự luận") : "Không có",
           "Nhận xét GV": s.teacherComment || "",
           "Xếp loại": s.total >= 8 ? "Giỏi" : (s.total >= 6.5 ? "Khá" : (s.total >= 5 ? "Đạt" : "Chưa đạt")),
-          "Số câu sai": (s.wrongQuestions || []).length
+          "Số câu sai": (s.wrongQuestions || []).length,
+          "Thiết bị": s.deviceLabel || s.deviceType || "",
+          "Số lần vi phạm": typeof s.violationCount === "number" ? s.violationCount : (Array.isArray(s.violationLogs) ? s.violationLogs.length : 0),
+          "Trạng thái quy chế": s.cheatingFlag || "Bình thường"
         };
       });
 
       const ws = XLSX.utils.json_to_sheet(rows);
       ws["!cols"] = [
         { wch: 5 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 19 }, { wch: 24 }, { wch: 6 }, { wch: 8 }, { wch: 42 },
-        { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 16 }, { wch: 13 }, { wch: 11 }, { wch: 18 }, { wch: 28 }, { wch: 12 }, { wch: 11 }
+        { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 16 }, { wch: 13 }, { wch: 11 }, { wch: 18 }, { wch: 28 }, { wch: 12 }, { wch: 11 },
+        { wch: 28 }, { wch: 15 }, { wch: 26 }
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "BangDiem_VatLi_CN");
@@ -15431,6 +15883,12 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
           }
         }
         if (AppState.user?.role === "teacher") {
+          if (changeType === "active_sessions") {
+            if (AppState.activeTeacherTab === "dashboard") {
+              renderLiveProctorTable();
+            }
+            return;
+          }
           if (changeType === "activity" || changeType === "students" || changeType === "curriculum" || changeType === "exam_bank" || changeType === "scores" || changeType === "exam_results" || changeType === "all") {
             renderRealtimeReportExtras();
           }
@@ -15460,10 +15918,11 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
 
       populateStudentLoginDropdowns();
 
-      // Phím tắt hỗ trợ Lightbox ảnh & Flashcard
+      // Phím tắt hỗ trợ Lightbox ảnh, Modal Nhật ký vi phạm & Flashcard
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           closeImageLightbox();
+          closeViolationLogModal();
           return;
         }
         if (AppState.user?.role === "student" && AppState.studentMode === "lessons" && AppState.activeLessonTab === "theory" && AppState.flashcardMode) {

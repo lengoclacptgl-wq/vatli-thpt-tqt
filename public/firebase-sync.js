@@ -13,7 +13,8 @@ import {
   query,
   orderBy,
   limit,
-  writeBatch
+  writeBatch,
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 // Cấu hình Firebase Web App của dự án vatli-thpt-tqt
@@ -238,6 +239,27 @@ function attachRealtimeListeners(onRemoteUpdate, onStatusChange) {
       handleListenerError
     )
   );
+
+  // 7. Phiên giám sát phòng thi trực tiếp (Chống gian lận 8 cấp — lưu trong tqt_app_meta để tương thích 100% Rules hiện tại)
+  unsubscribers.push(
+    onSnapshot(
+      collection(db, COLLECTIONS.META),
+      (snap) => {
+        const sessions = [];
+        snap.docs.forEach((d) => {
+          if (d.id.startsWith("proc_")) {
+            const raw = d.data() || {};
+            const startedAtServerMs = raw.startedAtServer?.toMillis ? raw.startedAtServer.toMillis() : (raw.startedAtClient || 0);
+            const lastHeartbeatServerMs = raw.lastHeartbeatServer?.toMillis ? raw.lastHeartbeatServer.toMillis() : (raw.lastHeartbeatClient || 0);
+            sessions.push({ ...raw, startedAtServerMs, lastHeartbeatServerMs });
+          }
+        });
+        sessions.sort((a, b) => Number(b.lastHeartbeatServerMs || b.startedAtServerMs || 0) - Number(a.lastHeartbeatServerMs || a.startedAtServerMs || 0));
+        onRemoteUpdate("active_sessions", sessions);
+      },
+      handleListenerError
+    )
+  );
 }
 
 async function clearCollectionDocs(colName) {
@@ -400,6 +422,83 @@ const FirebaseSync = {
   async clearActivityLogs() {
     if (!isConnected) return false;
     await clearCollectionDocs(COLLECTIONS.ACTIVITY_LOGS);
+    return true;
+  },
+
+  // --- Cấp 6 & 8: Đồng bộ phiên thi trực tiếp (serverTimestamp, 1 thiết bị duy nhất, đình chỉ từ xa) ---
+  async getExamSession(sessionKey) {
+    if (!isConnected || !sessionKey) return null;
+    const ref = doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionKey, "s")}`);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const raw = snap.data() || {};
+    return {
+      ...raw,
+      startedAtServerMs: raw.startedAtServer?.toMillis ? raw.startedAtServer.toMillis() : (raw.startedAtClient || 0),
+      lastHeartbeatServerMs: raw.lastHeartbeatServer?.toMillis ? raw.lastHeartbeatServer.toMillis() : (raw.lastHeartbeatClient || 0)
+    };
+  },
+
+  async upsertExamSession(sessionObj, isInitial = false) {
+    if (!isConnected || !sessionObj?.sessionKey) return false;
+    const ref = doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionObj.sessionKey, "s")}`);
+    const clean = sanitizeForFirestore(sessionObj);
+    if (estimateBytes(clean) > 900000 && Array.isArray(clean.violationLogs)) {
+      clean.violationLogs = clean.violationLogs.map((v, i) => (i < 2 ? v : { ...v, evidenceImage: "" }));
+    }
+    const payload = {
+      ...clean,
+      docType: "exam_session",
+      lastHeartbeatServer: serverTimestamp()
+    };
+    if (isInitial) {
+      payload.startedAtServer = serverTimestamp();
+      payload.remoteCommand = null;
+    }
+    await setDoc(ref, payload, { merge: true });
+    return true;
+  },
+
+  watchExamSession(sessionKey, callback) {
+    if (!isConnected || !sessionKey) return () => {};
+    const ref = doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionKey, "s")}`);
+    return onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) return;
+        const raw = snap.data() || {};
+        callback({
+          ...raw,
+          startedAtServerMs: raw.startedAtServer?.toMillis ? raw.startedAtServer.toMillis() : (raw.startedAtClient || 0),
+          lastHeartbeatServerMs: raw.lastHeartbeatServer?.toMillis ? raw.lastHeartbeatServer.toMillis() : (raw.lastHeartbeatClient || 0)
+        });
+      },
+      () => {}
+    );
+  },
+
+  async suspendExamSession(sessionKey, patch = {}) {
+    if (!isConnected || !sessionKey) return false;
+    const ref = doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionKey, "s")}`);
+    await setDoc(
+      ref,
+      {
+        ...sanitizeForFirestore(patch),
+        docType: "exam_session",
+        sessionKey,
+        status: "suspended",
+        remoteCommand: "FORCE_SUBMIT",
+        suspendedAtServer: serverTimestamp(),
+        lastHeartbeatServer: serverTimestamp()
+      },
+      { merge: true }
+    );
+    return true;
+  },
+
+  async clearExamSession(sessionKey) {
+    if (!isConnected || !sessionKey) return false;
+    await deleteDoc(doc(db, COLLECTIONS.META, `proc_${safeDocId(sessionKey, "s")}`));
     return true;
   },
 
