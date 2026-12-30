@@ -604,6 +604,116 @@
         padding: 8px 10px !important;
         margin-bottom: 8px !important;
       }
+      /* Bộ điều hướng câu hỏi siêu gọn trên Mobile */
+      .eb-nav-card {
+        padding: 8px 10px !important;
+        border-radius: 12px !important;
+        margin-bottom: 8px !important;
+      }
+      .eb-nav-desktop-groups {
+        display: none;
+      }
+      .eb-nav-desktop-groups.mobile-open {
+        display: block;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed #cbd5e1;
+      }
+      .eb-nav-mobile-only {
+        display: flex !important;
+      }
+      .eb-single-nav-bar {
+        padding: 8px 10px !important;
+        gap: 6px !important;
+        border-radius: 12px !important;
+      }
+      .eb-single-nav-btn {
+        padding: 8px 10px !important;
+        font-size: 12.5px !important;
+      }
+    }
+
+    /* ===================== QUESTION NAVIGATOR & SINGLE-QUESTION MODE ===================== */
+    .eb-nav-mobile-only {
+      display: none;
+    }
+    .eb-nav-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 3px 2px 5px;
+      scrollbar-width: thin;
+      -webkit-overflow-scrolling: touch;
+      max-width: 100%;
+    }
+    .eb-nav-strip::-webkit-scrollbar {
+      height: 4px;
+    }
+    .eb-nav-strip::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    .eb-nav-pill {
+      position: relative;
+      flex: 0 0 auto;
+      min-width: 34px;
+      height: 32px;
+      padding: 0 7px;
+      border-radius: 9px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .eb-nav-pill:hover {
+      border-color: #10b981;
+      color: #065f46;
+      background: #ecfdf5;
+    }
+    .eb-nav-pill.is-done {
+      background: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+    .eb-nav-pill.is-partial {
+      background: #ccfbf1;
+      border-color: #14b8a6;
+      color: #115e59;
+    }
+    .eb-nav-pill.is-wrong {
+      background: #e11d48;
+      border-color: #e11d48;
+      color: #ffffff;
+    }
+    .eb-nav-pill.is-current {
+      box-shadow: 0 0 0 2.5px #ffffff, 0 0 0 4.5px #2563eb;
+      border-color: #2563eb;
+      transform: translateY(-1px);
+      z-index: 2;
+    }
+    .eb-nav-pill.is-current:not(.is-done):not(.is-wrong):not(.is-partial) {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .eb-nav-pill.is-flagged::after {
+      content: "";
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: #f59e0b;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
     }
 
     /* ===================== HEADER BANNER ===================== */
@@ -10507,12 +10617,175 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       return `${LS_KEYS.DRAFT_PREFIX}${stuKey}_${lessonId}`;
     }
 
+    /* ---------- BỘ ĐIỀU HƯỚNG CÂU HỎI & CHẾ ĐỘ LÀM BÀI TỪNG CÂU (DÙNG CHUNG) ---------- */
+    function getNavPillStateClasses(item, isCurrent, isSubmitted) {
+      const classes = ["eb-nav-pill"];
+      if (isSubmitted) {
+        if (item.state === "done") classes.push("is-done");
+        else if (item.state === "partial") classes.push("is-partial");
+        else if (item.state === "wrong") classes.push("is-wrong");
+      } else {
+        if (item.state === "done") classes.push("is-done");
+        else if (item.state === "partial") classes.push("is-partial");
+      }
+      if (isCurrent) classes.push("is-current");
+      if (item.isFlagged) classes.push("is-flagged");
+      return classes.join(" ");
+    }
+
+    function renderExamNavigatorCardHtml({
+      prefix,
+      flatList,
+      currentIdx,
+      viewMode,
+      isSubmitted,
+      doneCount,
+      totalCount,
+      mobileDrawerOpen,
+      onModeFn,
+      onJumpFn,
+      onToggleDrawerFn
+    }) {
+      if (!flatList || !flatList.length) return "";
+      const flaggedCount = flatList.filter(x => x.isFlagged).length;
+      const groups = [];
+      const groupMap = new Map();
+      flatList.forEach(item => {
+        if (!groupMap.has(item.partKey)) {
+          const g = { partKey: item.partKey, title: item.partGroupTitle, colorClass: item.partColorClass, items: [] };
+          groupMap.set(item.partKey, g);
+          groups.push(g);
+        }
+        groupMap.get(item.partKey).items.push(item);
+      });
+
+      const renderPillBtn = (item, extraIdPrefix) => {
+        const isCurrent = !isSubmitted && item.flatIdx === currentIdx;
+        const cls = getNavPillStateClasses(item, isCurrent, isSubmitted);
+        const statusTitle = item.state === "done"
+          ? "Đã trả lời"
+          : (item.state === "partial" ? "Đang làm dở" : "Chưa làm");
+        const flagTitle = item.isFlagged ? " • Đã đánh dấu xem lại" : "";
+        return `<button type="button" id="${extraIdPrefix}_${item.flatIdx}" data-nav-prefix="${prefix}" data-nav-qkey="${escapeHTML(item.qKey)}" data-nav-flat="${item.flatIdx}" onclick="${onJumpFn}(${item.flatIdx})" title="${escapeHTML(item.partGroupTitle)} — Câu ${item.idxInPart + 1} (${statusTitle}${flagTitle})" class="${cls}">${escapeHTML(item.pillLabel)}</button>`;
+      };
+
+      const modeControlsHtml = !isSubmitted ? `
+        <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200 gap-0.5">
+          <button type="button" id="${prefix}ModeBtnSingle" onclick="${onModeFn}('single')"
+            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition ${viewMode === 'single' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+            📄 Từng câu
+          </button>
+          <button type="button" id="${prefix}ModeBtnAll" onclick="${onModeFn}('all')"
+            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition ${viewMode === 'all' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+            📋 Hiện tất cả
+          </button>
+        </div>` : `
+        <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">📌 Điều hướng nhanh câu hỏi &amp; đáp án</span>`;
+
+      return `
+        <div id="${prefix}QuestionNavCard" class="eb-nav-card bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 mb-4 sm:mb-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            ${modeControlsHtml}
+            <div class="flex items-center gap-2">
+              <span id="${prefix}NavProgressText" class="text-[11px] sm:text-xs font-bold text-slate-600">
+                Đã làm <strong class="text-emerald-700">${doneCount}/${totalCount}</strong> câu${flaggedCount ? ` • <span class="text-amber-600">🚩 ${flaggedCount}</span>` : ""}
+              </span>
+              <button type="button" onclick="${onToggleDrawerFn}()"
+                class="eb-nav-mobile-only items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-700">
+                ${mobileDrawerOpen ? "Thu gọn ▲" : "☰ Bảng câu ▼"}
+              </button>
+            </div>
+          </div>
+
+          <div class="eb-nav-mobile-only mt-2 w-full">
+            <div id="${prefix}MobileNavStrip" class="eb-nav-strip w-full">
+              ${flatList.map(item => renderPillBtn(item, `${prefix}MobPill`)).join("")}
+            </div>
+          </div>
+
+          <div id="${prefix}NavGroupedGrid" class="eb-nav-desktop-groups ${mobileDrawerOpen ? 'mobile-open' : ''} mt-3 pt-3 border-t border-slate-100 space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-start gap-x-6 gap-y-2.5">
+              ${groups.map(g => `
+                <div>
+                  <div class="font-bold ${g.colorClass} text-[11px] uppercase tracking-wide mb-1.5">${escapeHTML(g.title)} (${g.items.length})</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${g.items.map(item => renderPillBtn(item, `${prefix}NavPill`)).join("")}
+                  </div>
+                </div>`).join("")}
+            </div>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+              ${!isSubmitted ? `
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 border-blue-600 bg-blue-50 inline-block"></span>Đang xem</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-600 inline-block"></span>Đã làm</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-teal-100 border border-teal-500 inline-block"></span>Đang làm dở (Đ/S)</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-100 border border-slate-300 inline-block"></span>Chưa làm</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Đánh dấu xem lại</span>
+                <span class="hidden sm:inline text-slate-400 ml-auto">Mẹo: Bấm phím <strong>← / →</strong> hoặc bấm số câu bất kì để chuyển nhanh</span>` : `
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-600 inline-block"></span>Đúng / Đã nộp</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-600 inline-block"></span>Chưa đúng</span>`}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderSingleQuestionNavBarHtml({
+      prefix,
+      currentIdx,
+      totalCount,
+      qKey,
+      isFlagged,
+      onMoveFn,
+      onFlagFn,
+      onSubmitModalFn
+    }) {
+      const isFirst = currentIdx <= 0;
+      const isLast = currentIdx >= totalCount - 1;
+      return `
+        <div class="eb-single-nav-bar bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
+          <button type="button" id="${prefix}PrevQBtn" ${isFirst ? "disabled" : ""} onclick="${onMoveFn}(-1)"
+            class="eb-single-nav-btn px-3.5 sm:px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 ${isFirst ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400'}">
+            ← Câu trước
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button type="button" id="${prefix}FlagQBtn" onclick="${onFlagFn}('${escapeHTML(qKey)}')"
+              class="eb-single-nav-btn px-3 py-2 rounded-xl border text-xs font-bold transition inline-flex items-center gap-1 ${isFlagged ? 'border-amber-400 bg-amber-50 text-amber-800 shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-300 hover:text-amber-700'}">
+              🚩 ${isFlagged ? "Đã đánh dấu" : "Xem lại"}
+            </button>
+            <span class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-mono font-extrabold text-xs">
+              Câu ${currentIdx + 1} / ${totalCount}
+            </span>
+          </div>
+
+          ${!isLast ? `
+            <button type="button" id="${prefix}NextQBtn" onclick="${onMoveFn}(1)"
+              class="eb-single-nav-btn px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition inline-flex items-center gap-1.5">
+              Câu tiếp theo →
+            </button>` : `
+            <button type="button" id="${prefix}NextQBtn" onclick="${onSubmitModalFn}()"
+              class="eb-single-nav-btn px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/20 transition inline-flex items-center gap-1.5">
+              ✅ Hoàn thành &amp; Nộp bài
+            </button>`}
+        </div>`;
+    }
+
+    function centerActivePillInStrip(stripId, pillId) {
+      const strip = document.getElementById(stripId);
+      const pill = document.getElementById(pillId);
+      if (!strip || !pill) return;
+      const targetLeft = pill.offsetLeft - (strip.clientWidth / 2) + (pill.clientWidth / 2);
+      strip.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+    }
+
     function loadOrInitExamDraft(lesson) {
       const key = getDraftKey(lesson.id);
       const durationSec = (lesson.exam?.durationMinutes || 50) * 60;
       try {
         const saved = JSON.parse(localStorage.getItem(key) || "null");
         if (saved && saved.lessonId === lesson.id) {
+          if (!saved.viewMode) saved.viewMode = "single";
+          if (typeof saved.currentFlatIndex !== "number") saved.currentFlatIndex = 0;
+          if (!saved.flagged || typeof saved.flagged !== "object") saved.flagged = {};
           AppState.activeExamDraft = saved;
           return saved;
         }
@@ -10525,6 +10798,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         p1: {}, // { qId: optionIndex }
         p2: {}, // { qId: { 0: true/false, 1: ..., 2: ..., 3: ... } }
         p3: {}, // { qId: "string" }
+        viewMode: "single",
+        currentFlatIndex: 0,
+        flagged: {},
         submittedResult: null
       };
       AppState.activeExamDraft = fresh;
@@ -10754,210 +11030,345 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           ${renderBioFigureHtml(exam.image, exam.imageCaption)}
         </div>` : "";
 
-      // Part I HTML
-      const part1Html = `
-        <div class="exam-section-card mb-8">
-          <div class="exam-section-header flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 mb-4">
-            <div>
-              <h4 class="font-extrabold text-emerald-950 text-sm sm:text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(p1.length * 0.25)} điểm)</h4>
-              <p class="text-xs text-emerald-800">Mỗi câu hỏi thí sinh chỉ chọn một phương án. Theo QĐ 764/QĐ-BGDĐT, mỗi câu đúng được 0,25 điểm.</p>
-            </div>
-          </div>
-          <div class="space-y-4">
-            ${p1.map((q, idx) => {
-              const chosen = draft.p1[q.id];
-              const isRight = chosen === q.answer;
-              return `
-                <div id="anchor-${q.id}" class="exam-q-card bg-white rounded-2xl border ${isSubmitted ? (isRight ? 'border-emerald-300' : 'border-rose-300') : 'border-slate-200'} p-5 shadow-sm">
-                  <div class="flex items-start justify-between gap-3 mb-3">
-                    <div class="exam-q-text text-sm font-bold text-slate-900 leading-relaxed">
-                      <span class="text-emerald-700 mr-1">Câu ${idx + 1}.</span>${escapeHTML(q.question)}
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      ${isSubmitted ? renderMetaPill764(q, "part1") : ''}
-                      ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isRight ? '+0,25đ' : '0đ'}</span>` : ''}
-                    </div>
-                  </div>
-                  ${renderBioItemFiguresHtml(q)}
-                  <div class="exam-opt-grid grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    ${q.options.map((opt, oi) => {
-                      let optCls = "border-slate-200 bg-white hover:border-emerald-400 text-slate-700";
-                      let bCls = "bg-slate-100 text-slate-700";
-                      if (!isSubmitted) {
-                        if (chosen === oi) {
-                          optCls = "border-emerald-600 bg-emerald-50 text-emerald-950 font-semibold ring-1 ring-emerald-500";
-                          bCls = "bg-emerald-600 text-white";
-                        }
-                      } else {
-                        if (oi === q.answer) {
-                          optCls = "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
-                          bCls = "bg-emerald-600 text-white";
-                        } else if (oi === chosen) {
-                          optCls = "border-rose-400 bg-rose-50 text-rose-900";
-                          bCls = "bg-rose-600 text-white";
-                        }
-                      }
-                      return `
-                        <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP1('${q.id}', ${oi})"
-                          class="exam-opt-card text-left p-3 rounded-xl border transition flex items-start gap-2.5 text-sm ${optCls}">
-                          <span class="exam-opt-badge w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${bCls}">${letters[oi]}</span>
-                          <span class="flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, oi)}</span>
-                        </button>`;
-                    }).join("")}
-                  </div>
-                  ${isSubmitted ? `
-                    <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      <strong class="text-emerald-800">Đáp án đúng: ${letters[q.answer]}</strong> — ${escapeHTML(q.explanation)}
-                    </div>` : ''}
-                </div>`;
-            }).join("")}
-          </div>
-        </div>`;
+      // Build flat question list for Lesson Exam navigator & single-question mode
+      const lexFlatList = [];
+      const lexFlagged = draft.flagged || {};
+      p1.forEach((q, idx) => {
+        const chosen = draft.p1[q.id];
+        const state = isSubmitted
+          ? (chosen === q.answer ? "done" : "wrong")
+          : (chosen !== undefined ? "done" : "empty");
+        lexFlatList.push({
+          flatIdx: lexFlatList.length,
+          partKey: "part1",
+          partGroupTitle: "Phần I — Nhiều lựa chọn",
+          partColorClass: "text-emerald-800",
+          pillLabel: String(idx + 1),
+          idxInPart: idx,
+          q,
+          qKey: `part1:${q.id}`,
+          state,
+          isFlagged: Boolean(lexFlagged[`part1:${q.id}`])
+        });
+      });
+      p2.forEach((q, idx) => {
+        const stMap = draft.p2[q.id] || {};
+        const totalSt = (q.statements || []).length || 4;
+        const answeredSub = Object.keys(stMap).length;
+        let rightSubCount = 0;
+        (q.statements || []).forEach((st, si) => { if (stMap[si] === st.answer) rightSubCount++; });
+        const state = isSubmitted
+          ? (rightSubCount === totalSt ? "done" : (rightSubCount > 0 ? "partial" : "wrong"))
+          : (answeredSub === totalSt ? "done" : (answeredSub > 0 ? "partial" : "empty"));
+        lexFlatList.push({
+          flatIdx: lexFlatList.length,
+          partKey: "part2",
+          partGroupTitle: "Phần II — Đúng / Sai",
+          partColorClass: "text-teal-800",
+          pillLabel: `II.${idx + 1}`,
+          idxInPart: idx,
+          q,
+          qKey: `part2:${q.id}`,
+          state,
+          isFlagged: Boolean(lexFlagged[`part2:${q.id}`])
+        });
+      });
+      if (lessonFlags.hasPart3) {
+        p3.forEach((q, idx) => {
+          const val = String(draft.p3[q.id] || "").trim();
+          const state = isSubmitted
+            ? (isShortAnswerMatch(val, q.answer) ? "done" : "wrong")
+            : (val !== "" ? "done" : "empty");
+          lexFlatList.push({
+            flatIdx: lexFlatList.length,
+            partKey: "part3",
+            partGroupTitle: "Phần III — Trả lời ngắn",
+            partColorClass: "text-amber-800",
+            pillLabel: `III.${idx + 1}`,
+            idxInPart: idx,
+            q,
+            qKey: `part3:${q.id}`,
+            state,
+            isFlagged: Boolean(lexFlagged[`part3:${q.id}`])
+          });
+        });
+      }
 
-      // Part II HTML (True/False progressive)
-      const part2Html = `
-        <div class="mb-8">
-          <div class="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 mb-4">
-            <h4 class="font-extrabold text-teal-950 text-sm sm:text-base">PHẦN II. Câu trắc nghiệm Đúng / Sai (${p2.length} câu — ${p2.length * 4} lệnh hỏi — ${fmtScore(p2.length * 1.0)} điểm)</h4>
-            <p class="text-xs text-teal-800 mt-0.5">Trong mỗi ý a), b), c), d) chọn Đúng hoặc Sai. Tính điểm lũy tiến chuẩn QĐ 764/QĐ-BGDĐT: Đúng 1 ý = 0,1đ; 2 ý = 0,25đ; 3 ý = 0,5đ; 4 ý = 1,0đ.</p>
-          </div>
-          <div class="space-y-5">
-            ${p2.map((q, idx) => {
-              const stuStmts = draft.p2[q.id] || {};
-              let rightSubCount = 0;
-              q.statements.forEach((st, si) => { if (stuStmts[si] === st.answer) rightSubCount++; });
-              const qPts = calcPart2ProgressiveScore(rightSubCount);
+      const lexViewMode = isSubmitted ? "all" : (draft.viewMode === "all" ? "all" : "single");
+      const lexCurIdx = Math.min(Math.max(0, Number(draft.currentFlatIndex || 0)), Math.max(0, lexFlatList.length - 1));
+      draft.currentFlatIndex = lexCurIdx;
 
-              return `
-                <div id="anchor-${q.id}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                  <div class="flex items-start justify-between gap-3 mb-3">
-                    <span class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-teal-100 text-teal-900">Câu ${idx + 1} (Phần II)</span>
-                    ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full ${rightSubCount === 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">Đúng ${rightSubCount}/4 ý (+${fmtScore(qPts)}đ)</span>` : ''}
-                  </div>
-                  <div class="text-sm text-slate-800 leading-relaxed mb-4 bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2">
-                    <div>${q.context}</div>
-                    ${renderBioItemFiguresHtml(q)}
-                  </div>
-                  <div class="space-y-2.5">
-                    ${q.statements.map((st, si) => {
-                      const val = stuStmts[si];
-                      const subCorrect = val === st.answer;
-                      return `
-                        <div class="rounded-xl border p-3.5 ${isSubmitted ? (subCorrect ? 'border-emerald-300 bg-emerald-50/40' : 'border-rose-300 bg-rose-50/40') : 'border-slate-200 bg-white'}">
-                          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div class="text-sm text-slate-800 leading-relaxed">
-                              <strong class="text-teal-800 mr-1">${stmtLabels[si]})</strong>${escapeHTML(st.text)}
-                              ${isSubmitted ? `<span class="ml-1.5 inline-block align-middle">${renderMetaPill764(st, "part2")}</span>` : ''}
-                            </div>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                              <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP2('${q.id}', ${si}, true)"
-                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${val === true ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'}">
-                                Đúng
-                              </button>
-                              <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP2('${q.id}', ${si}, false)"
-                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${val === false ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500'}">
-                                Sai
-                              </button>
-                            </div>
-                          </div>
-                          ${isSubmitted ? `
-                            <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-slate-700">
-                              <strong class="${subCorrect ? 'text-emerald-700' : 'text-rose-700'}">Đáp án chuẩn: ${st.answer ? 'ĐÚNG' : 'SAI'}</strong> — ${escapeHTML(st.explanation)}
-                            </div>` : ''}
-                        </div>`;
-                    }).join("")}
-                  </div>
-                </div>`;
-            }).join("")}
-          </div>
-        </div>`;
-
-      // Part III HTML (Short Answer — tự động ẩn với môn Công nghệ)
-      const part3Html = !lessonFlags.hasPart3 ? "" : `
-        <div class="mb-8">
-          <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
-            <h4 class="font-extrabold text-amber-950 text-sm sm:text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(p3.length * 0.25)} điểm)</h4>
-            <p class="text-xs text-amber-900 mt-0.5">Nhập kết quả số nguyên hoặc thập phân (hệ thống tự động chuẩn hóa dấu chấm "." và dấu phẩy ","). Theo QĐ 764/QĐ-BGDĐT, mỗi câu đúng được 0,25 điểm.</p>
-          </div>
-          <div class="space-y-4">
-            ${p3.map((q, idx) => {
-              const val = draft.p3[q.id] || "";
-              const isRight = isShortAnswerMatch(val, q.answer);
-              return `
-                <div id="anchor-${q.id}" class="bg-white rounded-2xl border ${isSubmitted ? (isRight ? 'border-emerald-300' : 'border-rose-300') : 'border-slate-200'} p-5 shadow-sm">
-                  <div class="flex items-start justify-between gap-3 mb-3">
-                    <div class="text-sm font-bold text-slate-900 leading-relaxed">
-                      <span class="text-amber-700 mr-1">Câu ${idx + 1}.</span>${escapeHTML(q.question)}
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      ${isSubmitted ? renderMetaPill764(q, "part3") : ''}
-                      ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isRight ? '+0,25đ' : '0đ'}</span>` : ''}
-                    </div>
-                  </div>
-                  ${renderBioItemFiguresHtml(q)}
-                  <div class="flex flex-wrap items-center gap-3">
-                    <label class="text-xs font-semibold text-slate-600">Đáp án của bạn:</label>
-                    <input type="text" ${isSubmitted ? 'disabled' : ''} value="${escapeHTML(val)}"
-                      oninput="inputExamP3('${q.id}', this.value)"
-                      placeholder="Nhập số (VD: 3900 hoặc 0,375)"
-                      class="px-4 py-2 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none font-mono text-sm font-bold w-56 ${isSubmitted ? 'bg-slate-100' : 'bg-white'}" />
-                    ${q.unit ? `<span class="text-xs font-semibold text-slate-500">${escapeHTML(q.unit)}</span>` : ''}
-                  </div>
-                  ${isSubmitted ? `
-                    <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      <strong class="text-emerald-800">Đáp án chuẩn: ${escapeHTML(String(q.answer).replace('.', ','))} ${escapeHTML(q.unit || '')}</strong> — ${escapeHTML(q.explanation)}
-                    </div>` : ''}
-                </div>`;
-            }).join("")}
-          </div>
-        </div>`;
-
-      // Question Navigator Palette
-      const navPaletteHtml = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-6">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Bảng điều hướng nhanh câu hỏi</div>
-          <div class="space-y-3 text-xs">
-            <div>
-              <div class="font-semibold text-emerald-800 mb-1.5">Phần I (${p1.length} câu)</div>
-              <div class="flex flex-wrap gap-1.5">
-                ${p1.map((q, i) => {
-                  const done = draft.p1[q.id] !== undefined;
-                  const cls = isSubmitted
-                    ? (draft.p1[q.id] === q.answer ? 'bg-emerald-600 text-white' : 'bg-rose-500 text-white')
-                    : (done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200');
-                  return `<a href="#anchor-${q.id}" class="w-8 h-8 rounded-lg font-mono font-bold flex items-center justify-center transition ${cls}">${i + 1}</a>`;
-                }).join("")}
+      const renderLexP1Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const chosen = draft.p1[q.id];
+        const isRight = chosen === q.answer;
+        return `
+          <div id="lexQCard_${item.flatIdx}" data-anchor-id="anchor-${q.id}" class="exam-q-card scroll-mt-24 bg-white rounded-2xl border ${isSubmitted ? (isRight ? 'border-emerald-300' : 'border-rose-300') : 'border-slate-200'} p-5 shadow-sm">
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <div class="exam-q-text text-sm font-bold text-slate-900 leading-relaxed">
+                <span class="text-emerald-700 mr-1">Câu ${idx + 1}.</span>${escapeHTML(q.question)}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isSubmitted ? renderMetaPill764(q, "part1") : ''}
+                ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isRight ? '+0,25đ' : '0đ'}</span>` : ''}
               </div>
             </div>
-            <div class="flex flex-wrap gap-6">
+            ${renderBioItemFiguresHtml(q)}
+            <div class="exam-opt-grid grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${q.options.map((opt, oi) => {
+                let optCls = "border-slate-200 bg-white hover:border-emerald-400 text-slate-700";
+                let bCls = "bg-slate-100 text-slate-700";
+                if (!isSubmitted) {
+                  if (chosen === oi) {
+                    optCls = "border-emerald-600 bg-emerald-50 text-emerald-950 font-semibold ring-1 ring-emerald-500";
+                    bCls = "bg-emerald-600 text-white";
+                  }
+                } else {
+                  if (oi === q.answer) {
+                    optCls = "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold";
+                    bCls = "bg-emerald-600 text-white";
+                  } else if (oi === chosen) {
+                    optCls = "border-rose-400 bg-rose-50 text-rose-900";
+                    bCls = "bg-rose-600 text-white";
+                  }
+                }
+                return `
+                  <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP1('${q.id}', ${oi})"
+                    class="exam-opt-card text-left p-3 rounded-xl border transition flex items-start gap-2.5 text-sm ${optCls}">
+                    <span class="exam-opt-badge w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${bCls}">${letters[oi]}</span>
+                    <span class="flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, oi)}</span>
+                  </button>`;
+              }).join("")}
+            </div>
+            ${isSubmitted ? `
+              <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <strong class="text-emerald-800">Đáp án đúng: ${letters[q.answer]}</strong> — ${escapeHTML(q.explanation)}
+              </div>` : ''}
+          </div>`;
+      };
+
+      const renderLexP2Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const stuStmts = draft.p2[q.id] || {};
+        let rightSubCount = 0;
+        q.statements.forEach((st, si) => { if (stuStmts[si] === st.answer) rightSubCount++; });
+        const qPts = calcPart2ProgressiveScore(rightSubCount);
+        return `
+          <div id="lexQCard_${item.flatIdx}" data-anchor-id="anchor-${q.id}" class="exam-q-card scroll-mt-24 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <span class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-teal-100 text-teal-900">Câu ${idx + 1} (Phần II)</span>
+              ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full ${rightSubCount === 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">Đúng ${rightSubCount}/4 ý (+${fmtScore(qPts)}đ)</span>` : ''}
+            </div>
+            <div class="exam-q-text text-sm text-slate-800 leading-relaxed mb-4 bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2">
+              <div>${q.context}</div>
+              ${renderBioItemFiguresHtml(q)}
+            </div>
+            <div class="space-y-2.5">
+              ${q.statements.map((st, si) => {
+                const val = stuStmts[si];
+                const subCorrect = val === st.answer;
+                return `
+                  <div class="exam-tf-row rounded-xl border p-3.5 ${isSubmitted ? (subCorrect ? 'border-emerald-300 bg-emerald-50/40' : 'border-rose-300 bg-rose-50/40') : 'border-slate-200 bg-white'}">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div class="exam-tf-text text-sm text-slate-800 leading-relaxed">
+                        <strong class="text-teal-800 mr-1">${stmtLabels[si]})</strong>${escapeHTML(st.text)}
+                        ${isSubmitted ? `<span class="ml-1.5 inline-block align-middle">${renderMetaPill764(st, "part2")}</span>` : ''}
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP2('${q.id}', ${si}, true)"
+                          class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${val === true ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'}">
+                          Đúng
+                        </button>
+                        <button type="button" ${isSubmitted ? 'disabled' : ''} onclick="selectExamP2('${q.id}', ${si}, false)"
+                          class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${val === false ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500'}">
+                          Sai
+                        </button>
+                      </div>
+                    </div>
+                    ${isSubmitted ? `
+                      <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-slate-700">
+                        <strong class="${subCorrect ? 'text-emerald-700' : 'text-rose-700'}">Đáp án chuẩn: ${st.answer ? 'ĐÚNG' : 'SAI'}</strong> — ${escapeHTML(st.explanation)}
+                      </div>` : ''}
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>`;
+      };
+
+      const renderLexP3Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const val = draft.p3[q.id] || "";
+        const isRight = isShortAnswerMatch(val, q.answer);
+        return `
+          <div id="lexQCard_${item.flatIdx}" data-anchor-id="anchor-${q.id}" class="exam-q-card scroll-mt-24 bg-white rounded-2xl border ${isSubmitted ? (isRight ? 'border-emerald-300' : 'border-rose-300') : 'border-slate-200'} p-5 shadow-sm">
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <div class="exam-q-text text-sm font-bold text-slate-900 leading-relaxed">
+                <span class="text-amber-700 mr-1">Câu ${idx + 1}.</span>${escapeHTML(q.question)}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isSubmitted ? renderMetaPill764(q, "part3") : ''}
+                ${isSubmitted ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isRight ? '+0,25đ' : '0đ'}</span>` : ''}
+              </div>
+            </div>
+            ${renderBioItemFiguresHtml(q)}
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="text-xs font-semibold text-slate-600">Đáp án của bạn:</label>
+              <input type="text" ${isSubmitted ? 'disabled' : ''} value="${escapeHTML(val)}"
+                oninput="inputExamP3('${q.id}', this.value)"
+                placeholder="Nhập số (VD: 3900 hoặc 0,375)"
+                class="px-4 py-2 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none font-mono text-sm font-bold w-56 ${isSubmitted ? 'bg-slate-100' : 'bg-white'}" />
+              ${q.unit ? `<span class="text-xs font-semibold text-slate-500">${escapeHTML(q.unit)}</span>` : ''}
+            </div>
+            ${isSubmitted ? `
+              <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <strong class="text-emerald-800">Đáp án chuẩn: ${escapeHTML(String(q.answer).replace('.', ','))} ${escapeHTML(q.unit || '')}</strong> — ${escapeHTML(q.explanation)}
+              </div>` : ''}
+          </div>`;
+      };
+
+      const navPaletteHtml = renderExamNavigatorCardHtml({
+        prefix: "lex",
+        flatList: lexFlatList,
+        currentIdx: lexCurIdx,
+        viewMode: lexViewMode,
+        isSubmitted,
+        doneCount: lessonDoneQ,
+        totalCount: lessonTotalQ,
+        mobileDrawerOpen: Boolean(window.__lexMobileNavOpen),
+        onModeFn: "setLessonExamViewMode",
+        onJumpFn: "goToLessonExamQuestion",
+        onToggleDrawerFn: "toggleLexMobileNavDrawer"
+      });
+
+      let questionsBodyHtml = "";
+      if (!isSubmitted && lexViewMode === "single" && lexFlatList.length > 0) {
+        const activeItem = lexFlatList[lexCurIdx];
+        const partBannerMap = {
+          part1: { cls: "bg-emerald-50 border-emerald-200 text-emerald-950", subCls: "text-emerald-800", title: `PHẦN I. Nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(p1.length * 0.25)}đ)`, sub: "Chọn 1 phương án đúng nhất (0,25 điểm / câu đúng)." },
+          part2: { cls: "bg-teal-50 border-teal-200 text-teal-950", subCls: "text-teal-800", title: `PHẦN II. Trắc nghiệm Đúng / Sai (${p2.length} câu — ${fmtScore(p2.length * 1.0)}đ)`, sub: "Đúng 1 ý = 0,1đ; 2 ý = 0,25đ; 3 ý = 0,5đ; 4 ý = 1,0đ." },
+          part3: { cls: "bg-amber-50 border-amber-200 text-amber-950", subCls: "text-amber-900", title: `PHẦN III. Trả lời ngắn (${p3.length} câu — ${fmtScore(p3.length * 0.25)}đ)`, sub: "Nhập kết quả số (0,25 điểm / câu đúng)." }
+        };
+        const pb = partBannerMap[activeItem.partKey];
+        const activeCardHtml = activeItem.partKey === "part1"
+          ? renderLexP1Card(activeItem)
+          : (activeItem.partKey === "part2" ? renderLexP2Card(activeItem) : renderLexP3Card(activeItem));
+        const singleNavBarHtml = renderSingleQuestionNavBarHtml({
+          prefix: "lex",
+          currentIdx: lexCurIdx,
+          totalCount: lexFlatList.length,
+          qKey: activeItem.qKey,
+          isFlagged: activeItem.isFlagged,
+          onMoveFn: "moveLessonExamQuestion",
+          onFlagFn: "toggleLessonExamFlag",
+          onSubmitModalFn: "openExamConfirmModal"
+        });
+        questionsBodyHtml = `
+          <div class="space-y-3 sm:space-y-4">
+            <div class="rounded-xl border px-3.5 py-2.5 ${pb.cls}">
+              <div class="font-extrabold text-xs sm:text-sm">${pb.title}</div>
+              <div class="text-[11px] sm:text-xs ${pb.subCls}">${pb.sub}</div>
+            </div>
+            ${activeCardHtml}
+            ${singleNavBarHtml}
+          </div>`;
+      } else {
+        const p1Items = lexFlatList.filter(x => x.partKey === "part1");
+        const p2Items = lexFlatList.filter(x => x.partKey === "part2");
+        const p3Items = lexFlatList.filter(x => x.partKey === "part3");
+
+        const part1Html = p1Items.length ? `
+          <div class="exam-section-card mb-8">
+            <div class="exam-section-header flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 mb-4">
               <div>
-                <div class="font-semibold text-teal-800 mb-1.5">Phần II (${p2.length} câu Đ/S)</div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${p2.map((q, i) => {
-                    const st = draft.p2[q.id] || {};
-                    const answeredSub = Object.keys(st).length;
-                    const cls = answeredSub === 4 ? 'bg-teal-600 text-white' : (answeredSub > 0 ? 'bg-teal-100 text-teal-900 border border-teal-300' : 'bg-slate-100 text-slate-600');
-                    return `<a href="#anchor-${q.id}" class="px-2.5 h-8 rounded-lg font-mono font-bold flex items-center justify-center transition ${cls}">II.${i + 1}</a>`;
-                  }).join("")}
-                </div>
-              </div>
-              <div class="${lessonFlags.hasPart3 ? "" : "hidden"}">
-                <div class="font-semibold text-amber-800 mb-1.5">Phần III (${p3.length} câu ngắn)</div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${p3.map((q, i) => {
-                    const done = (draft.p3[q.id] || "").trim() !== "";
-                    const cls = isSubmitted
-                      ? (isShortAnswerMatch(draft.p3[q.id], q.answer) ? 'bg-emerald-600 text-white' : 'bg-rose-500 text-white')
-                      : (done ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600');
-                    return `<a href="#anchor-${q.id}" class="px-2.5 h-8 rounded-lg font-mono font-bold flex items-center justify-center transition ${cls}">III.${i + 1}</a>`;
-                  }).join("")}
-                </div>
+                <h4 class="font-extrabold text-emerald-950 text-sm sm:text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(p1.length * 0.25)} điểm)</h4>
+                <p class="text-xs text-emerald-800">Mỗi câu hỏi thí sinh chỉ chọn một phương án. Theo QĐ 764/QĐ-BGDĐT, mỗi câu đúng được 0,25 điểm.</p>
               </div>
             </div>
-          </div>
-        </div>`;
+            <div class="space-y-4">${p1Items.map(renderLexP1Card).join("")}</div>
+          </div>` : "";
 
-      container.innerHTML = `<div class="exam-mobile-surface">${resultBannerHtml}${toolbarHtml}${matrixOverviewHtml}${navPaletteHtml}${examIntroHtml}${part1Html}${part2Html}${part3Html}</div>`;
+        const part2Html = p2Items.length ? `
+          <div class="mb-8">
+            <div class="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 mb-4">
+              <h4 class="font-extrabold text-teal-950 text-sm sm:text-base">PHẦN II. Câu trắc nghiệm Đúng / Sai (${p2.length} câu — ${p2.length * 4} lệnh hỏi — ${fmtScore(p2.length * 1.0)} điểm)</h4>
+              <p class="text-xs text-teal-800 mt-0.5">Trong mỗi ý a), b), c), d) chọn Đúng hoặc Sai. Tính điểm lũy tiến chuẩn QĐ 764/QĐ-BGDĐT: Đúng 1 ý = 0,1đ; 2 ý = 0,25đ; 3 ý = 0,5đ; 4 ý = 1,0đ.</p>
+            </div>
+            <div class="space-y-5">${p2Items.map(renderLexP2Card).join("")}</div>
+          </div>` : "";
+
+        const part3Html = (!lessonFlags.hasPart3 || !p3Items.length) ? "" : `
+          <div class="mb-8">
+            <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
+              <h4 class="font-extrabold text-amber-950 text-sm sm:text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(p3.length * 0.25)} điểm)</h4>
+              <p class="text-xs text-amber-900 mt-0.5">Nhập kết quả số nguyên hoặc thập phân (hệ thống tự động chuẩn hóa dấu chấm "." và dấu phẩy ","). Theo QĐ 764/QĐ-BGDĐT, mỗi câu đúng được 0,25 điểm.</p>
+            </div>
+            <div class="space-y-4">${p3Items.map(renderLexP3Card).join("")}</div>
+          </div>`;
+
+        questionsBodyHtml = `${part1Html}${part2Html}${part3Html}`;
+      }
+
+      container.innerHTML = `<div class="exam-mobile-surface">${resultBannerHtml}${toolbarHtml}${isSubmitted || lexViewMode === "all" ? matrixOverviewHtml : ""}${navPaletteHtml}${examIntroHtml}${questionsBodyHtml}</div>`;
+      typesetMathIn(container);
+      centerActivePillInStrip("lexMobileNavStrip", `lexMobPill_${lexCurIdx}`);
+    }
+
+    function setLessonExamViewMode(mode) {
+      if (!AppState.activeExamDraft || AppState.activeExamDraft.submittedResult) return;
+      AppState.activeExamDraft.viewMode = mode === "all" ? "all" : "single";
+      saveExamDraft();
+      renderPart3Exam();
+    }
+
+    function goToLessonExamQuestion(flatIdx) {
+      const draft = AppState.activeExamDraft;
+      if (!draft) return;
+      const idx = Math.max(0, Number(flatIdx) || 0);
+      draft.currentFlatIndex = idx;
+      saveExamDraft();
+      if (!draft.submittedResult && draft.viewMode !== "all") {
+        renderPart3Exam();
+      } else {
+        document.querySelectorAll('[data-nav-prefix="lex"]').forEach(el => {
+          el.classList.toggle("is-current", Number(el.dataset.navFlat) === idx);
+        });
+        centerActivePillInStrip("lexMobileNavStrip", `lexMobPill_${idx}`);
+        const card = document.getElementById(`lexQCard_${idx}`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function moveLessonExamQuestion(delta) {
+      const draft = AppState.activeExamDraft;
+      if (!draft || draft.submittedResult) return;
+      draft.currentFlatIndex = Math.max(0, Number(draft.currentFlatIndex || 0) + Number(delta || 0));
+      saveExamDraft();
+      renderPart3Exam();
+    }
+
+    function toggleLessonExamFlag(qKey) {
+      const draft = AppState.activeExamDraft;
+      if (!draft || draft.submittedResult) return;
+      if (!draft.flagged) draft.flagged = {};
+      draft.flagged[qKey] = !draft.flagged[qKey];
+      saveExamDraft();
+      renderPart3Exam();
+    }
+
+    function toggleLexMobileNavDrawer() {
+      window.__lexMobileNavOpen = !window.__lexMobileNavOpen;
+      const el = document.getElementById("lexNavGroupedGrid");
+      if (el) {
+        el.classList.toggle("mobile-open", window.__lexMobileNavOpen);
+        const card = document.getElementById("lexQuestionNavCard");
+        const btn = card?.querySelector('button[onclick="toggleLexMobileNavDrawer()"]');
+        if (btn) btn.textContent = window.__lexMobileNavOpen ? "Thu gọn ▲" : "☰ Bảng câu ▼";
+      } else {
+        renderPart3Exam();
+      }
     }
 
     function selectExamP1(qId, optIdx) {
@@ -10979,6 +11390,10 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       if (!AppState.activeExamDraft || AppState.activeExamDraft.submittedResult) return;
       AppState.activeExamDraft.p3[qId] = value;
       saveExamDraft();
+      const isDone = String(value || "").trim() !== "";
+      document.querySelectorAll(`[data-nav-prefix="lex"][data-nav-qkey="part3:${CSS.escape(qId)}"]`).forEach(el => {
+        el.classList.toggle("is-done", isDone);
+      });
     }
 
     function openExamConfirmModal() {
@@ -11568,6 +11983,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           p3: {},
           p4: {},
           p4Files: {},
+          viewMode: "single",
+          currentFlatIndex: 0,
+          flagged: {},
           antiCheatConfig,
           shuffleOrder: (shouldShuffle && window.ExamProctor?.createShuffleOrder) ? window.ExamProctor.createShuffleOrder(exam) : null,
           violations: 0,
@@ -11575,6 +11993,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           submittedResult: null
         };
       } else {
+        if (!draft.viewMode) draft.viewMode = "single";
+        if (typeof draft.currentFlatIndex !== "number") draft.currentFlatIndex = 0;
+        if (!draft.flagged || typeof draft.flagged !== "object") draft.flagged = {};
         draft.antiCheatConfig = antiCheatConfig;
         if (shouldShuffle && !draft.shuffleOrder && window.ExamProctor?.createShuffleOrder) {
           draft.shuffleOrder = window.ExamProctor.createShuffleOrder(exam);
@@ -11650,6 +12071,103 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       showToast("Bạn có thể bấm 'Bắt đầu làm đề' để làm lại lượt mới.", "info");
     }
 
+    function setBankExamViewMode(mode) {
+      if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
+      AppState.activeBankExamDraft.viewMode = mode === "all" ? "all" : "single";
+      saveBankExamDraft();
+      renderExamBankWorkspace();
+    }
+
+    function goToBankExamQuestion(flatIdx) {
+      const draft = AppState.activeBankExamDraft;
+      if (!draft) return;
+      const idx = Math.max(0, Number(flatIdx) || 0);
+      draft.currentFlatIndex = idx;
+      saveBankExamDraft();
+      if (!draft.submittedResult && draft.viewMode !== "all") {
+        renderExamBankWorkspace();
+      } else {
+        document.querySelectorAll('[data-nav-prefix="eb"]').forEach(el => {
+          el.classList.toggle("is-current", Number(el.dataset.navFlat) === idx);
+        });
+        centerActivePillInStrip("ebMobileNavStrip", `ebMobPill_${idx}`);
+        const card = document.getElementById(`ebQCard_${idx}`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function moveBankExamQuestion(delta) {
+      const draft = AppState.activeBankExamDraft;
+      if (!draft || draft.submittedResult) return;
+      draft.currentFlatIndex = Math.max(0, Number(draft.currentFlatIndex || 0) + Number(delta || 0));
+      saveBankExamDraft();
+      renderExamBankWorkspace();
+    }
+
+    function toggleBankExamFlag(qKey) {
+      const draft = AppState.activeBankExamDraft;
+      if (!draft || draft.submittedResult) return;
+      if (!draft.flagged) draft.flagged = {};
+      draft.flagged[qKey] = !draft.flagged[qKey];
+      saveBankExamDraft();
+      renderExamBankWorkspace();
+    }
+
+    function toggleEbMobileNavDrawer() {
+      window.__ebMobileNavOpen = !window.__ebMobileNavOpen;
+      const el = document.getElementById("ebNavGroupedGrid");
+      if (el) {
+        el.classList.toggle("mobile-open", window.__ebMobileNavOpen);
+        const card = document.getElementById("ebQuestionNavCard");
+        const btn = card?.querySelector('button[onclick="toggleEbMobileNavDrawer()"]');
+        if (btn) btn.textContent = window.__ebMobileNavOpen ? "Thu gọn ▲" : "☰ Bảng câu ▼";
+      } else {
+        renderExamBankWorkspace();
+      }
+    }
+
+    function refreshBankExamLiveProgress(qKey, isDone) {
+      const exam = getSelectedBankExam();
+      const draft = AppState.activeBankExamDraft;
+      if (!exam || !draft) return;
+
+      if (qKey) {
+        document.querySelectorAll(`[data-nav-prefix="eb"][data-nav-qkey="${CSS.escape(qKey)}"]`).forEach(el => {
+          el.classList.toggle("is-done", Boolean(isDone));
+        });
+      }
+
+      const ebFlags = getAllowedExamParts(exam.subject, exam.grade);
+      const p1 = exam.part1 || [];
+      const p2 = exam.part2 || [];
+      const p3 = ebFlags.hasPart3 ? (exam.part3 || []) : [];
+      const p4 = ebFlags.hasPart4 && Array.isArray(exam.part4) ? exam.part4 : [];
+      const p1Done = p1.filter(q => draft.p1[q.id] !== undefined).length;
+      const p2Done = p2.filter(q => Object.keys(draft.p2[q.id] || {}).length === (q.statements || []).length).length;
+      const p3Done = p3.filter(q => String(draft.p3[q.id] || "").trim() !== "").length;
+      const p4Done = p4.filter(q => {
+        const hasTxt = String((draft.p4 && draft.p4[q.id]) || "").trim() !== "";
+        const hasFile = Array.isArray(draft.p4Files?.[q.id]) && draft.p4Files[q.id].length > 0;
+        return hasTxt || hasFile;
+      }).length;
+      const totalQ = p1.length + p2.length + p3.length + p4.length;
+      const doneQ = p1Done + p2Done + p3Done + p4Done;
+      const flaggedCount = Object.values(draft.flagged || {}).filter(Boolean).length;
+
+      const navProg = document.getElementById("ebNavProgressText");
+      if (navProg) {
+        navProg.innerHTML = `Đã làm <strong class="text-emerald-700">${doneQ}/${totalQ}</strong> câu${flaggedCount ? ` • <span class="text-amber-600">🚩 ${flaggedCount}</span>` : ""}`;
+      }
+      const deskCnt = document.getElementById("ebDesktopAnsweredCount");
+      if (deskCnt) deskCnt.textContent = `${doneQ}/${totalQ} câu`;
+      const mobInfo = document.getElementById("ebMobileStudentInfo");
+      if (mobInfo) {
+        const txt = `${String(draft.studentName || "Học sinh").toUpperCase()} (${draft.className || ""}) • ${doneQ}/${totalQ}`;
+        mobInfo.textContent = txt;
+        mobInfo.title = txt;
+      }
+    }
+
     function selectBankExamP1(qId, optIdx) {
       if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
       AppState.activeBankExamDraft.p1[qId] = optIdx;
@@ -11669,6 +12187,16 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
       AppState.activeBankExamDraft.p3[qId] = value;
       saveBankExamDraft();
+      refreshBankExamLiveProgress(`part3:${qId}`, String(value || "").trim() !== "");
+    }
+
+    function inputBankExamP4(qId, value) {
+      if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
+      if (!AppState.activeBankExamDraft.p4) AppState.activeBankExamDraft.p4 = {};
+      AppState.activeBankExamDraft.p4[qId] = value;
+      saveBankExamDraft();
+      const hasFile = Array.isArray(AppState.activeBankExamDraft.p4Files?.[qId]) && AppState.activeBankExamDraft.p4Files[qId].length > 0;
+      refreshBankExamLiveProgress(`part4:${qId}`, String(value || "").trim() !== "" || hasFile);
     }
 
     function openBankExamConfirmModal() {
@@ -11676,15 +12204,29 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const draft = AppState.activeBankExamDraft;
       if (!exam || !draft || draft.submittedResult) return;
 
-      const p1Done = (exam.part1 || []).filter(q => draft.p1[q.id] !== undefined).length;
-      const p2Done = (exam.part2 || []).filter(q => Object.keys(draft.p2[q.id] || {}).length === (q.statements || []).length).length;
-      const p3Done = (exam.part3 || []).filter(q => String(draft.p3[q.id] || "").trim() !== "").length;
-      const totalQ = (exam.part1 || []).length + (exam.part2 || []).length + (exam.part3 || []).length;
-      const doneQ = p1Done + p2Done + p3Done;
+      const ebFlags = getAllowedExamParts(exam.subject, exam.grade);
+      const p1 = exam.part1 || [];
+      const p2 = exam.part2 || [];
+      const p3 = ebFlags.hasPart3 ? (exam.part3 || []) : [];
+      const p4 = ebFlags.hasPart4 && Array.isArray(exam.part4) ? exam.part4 : [];
+      const p1Done = p1.filter(q => draft.p1[q.id] !== undefined).length;
+      const p2Done = p2.filter(q => Object.keys(draft.p2[q.id] || {}).length === (q.statements || []).length).length;
+      const p3Done = p3.filter(q => String(draft.p3[q.id] || "").trim() !== "").length;
+      const p4Done = p4.filter(q => String(draft.p4?.[q.id] || "").trim() !== "" || (Array.isArray(draft.p4Files?.[q.id]) && draft.p4Files[q.id].length > 0)).length;
+      const totalQ = p1.length + p2.length + p3.length + p4.length;
+      const doneQ = p1Done + p2Done + p3Done + p4Done;
+      const flaggedCount = Object.values(draft.flagged || {}).filter(Boolean).length;
+
+      const partSummaryPieces = [
+        p1.length ? `Phần I: ${p1Done}/${p1.length}` : null,
+        p2.length ? `Phần II: ${p2Done}/${p2.length}` : null,
+        p3.length ? `Phần III: ${p3Done}/${p3.length}` : null,
+        p4.length ? `${ebFlags.hasPart3 ? "Phần IV" : "Phần III"} (TL): ${p4Done}/${p4.length}` : null
+      ].filter(Boolean);
 
       document.getElementById("ebConfirmSummary").innerHTML = `
         Thí sinh: <strong>${escapeHTML(draft.studentName)}</strong> (Lớp <strong>${escapeHTML(draft.className)}</strong>)<br/>
-        Đã hoàn thành <strong>${doneQ}/${totalQ} câu</strong> (Phần I: ${p1Done}/${(exam.part1||[]).length}, Phần II: ${p2Done}/${(exam.part2||[]).length}, Phần III: ${p3Done}/${(exam.part3||[]).length}).<br/>
+        Đã hoàn thành <strong>${doneQ}/${totalQ} câu</strong> (${partSummaryPieces.join(", ")}).${flaggedCount ? `<br/><span class="text-amber-700 font-semibold">🚩 Lưu ý: Bạn đang đánh dấu xem lại ${flaggedCount} câu.</span>` : ""}<br/>
         Thời gian còn lại: <strong class="font-mono text-emerald-700">${fmtTime(draft.remainingSec)}</strong>. Kết quả sẽ được chấm và lưu ngay lên Firebase (<code class="font-mono">vlcn_tqt/exam_results</code>).`;
       const modal = document.getElementById("ebConfirmModal");
       modal.classList.remove("hidden");
@@ -12033,7 +12575,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           </div>
         </div>` : `
         <div class="mobile-exam-topbar">
-          <div class="mobile-exam-student" title="${escapeHTML(mobileStudentInfo)}">${escapeHTML(mobileStudentInfo)}</div>
+          <div id="ebMobileStudentInfo" class="mobile-exam-student" title="${escapeHTML(mobileStudentInfo)}">${escapeHTML(mobileStudentInfo)}</div>
           <div id="ebTimerDisplayMobile" class="mobile-exam-timer ${draft.remainingSec <= 300 ? 'timer-urgent animate-pulse' : ''}">⏱ ${fmtTime(draft.remainingSec)}</div>
           <button type="button" onclick="openBankExamConfirmModal()" class="mobile-exam-submit">Nộp bài</button>
         </div>
@@ -12041,10 +12583,10 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           <h3 class="mobile-exam-title-text">${escapeHTML(exam.title)}</h3>
           <button type="button" onclick="exitBankExamView()" class="mobile-exam-exit-btn">← Thoát</button>
         </div>
-        <div class="desktop-exam-toolbar sticky top-16 z-30 bg-white/95 backdrop-blur border border-emerald-200 rounded-2xl shadow-md p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div class="desktop-exam-toolbar sticky top-16 z-30 bg-white/95 backdrop-blur border border-emerald-200 rounded-2xl shadow-md p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="font-extrabold text-slate-900 text-sm sm:text-base">${escapeHTML(exam.title)}</div>
-            <div class="text-xs text-slate-600">Thí sinh: <strong>${escapeHTML(draft.studentName)}</strong> (${escapeHTML(draft.className)}) • Đã trả lời: <strong>${doneQ}/${totalQ} câu</strong></div>
+            <div class="text-xs text-slate-600">Thí sinh: <strong>${escapeHTML(draft.studentName)}</strong> (${escapeHTML(draft.className)}) • Đã trả lời: <strong id="ebDesktopAnsweredCount">${doneQ}/${totalQ} câu</strong></div>
             <div id="ebProctorStatusStrip" class="text-[11px] font-bold ${curVpCount > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">🛡️ ${escapeHTML(activeAcDesc.presetName)} • ${escapeHTML(curDeviceLbl)}${shufBadgeTxt} • Vi phạm: ${curVpCount}/${curMaxVp}</div>
           </div>
           <div class="flex items-center gap-3">
@@ -12058,6 +12600,108 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           </div>
         </div>`;
 
+      // Build ordered flat question list (respecting shuffleOrder & subject/grade part rules)
+      const ebFlatList = [];
+      const ebFlagged = draft.flagged || {};
+      p1.forEach((q, idx) => {
+        const chosen = draft.p1[q.id];
+        const state = submitted
+          ? (chosen === q.answer ? "done" : "wrong")
+          : (chosen !== undefined ? "done" : "empty");
+        ebFlatList.push({
+          flatIdx: ebFlatList.length,
+          partKey: "part1",
+          partGroupTitle: "Phần I — Nhiều lựa chọn",
+          partColorClass: "text-emerald-800",
+          pillLabel: String(idx + 1),
+          idxInPart: idx,
+          q,
+          qKey: `part1:${q.id}`,
+          state,
+          isFlagged: Boolean(ebFlagged[`part1:${q.id}`])
+        });
+      });
+      p2.forEach((q, idx) => {
+        const stMap = draft.p2[q.id] || {};
+        const totalSt = (q.statements || []).length || 4;
+        const answeredSub = Object.keys(stMap).length;
+        let rightSubCount = 0;
+        (q.statements || []).forEach((st, si) => { if (stMap[si] === st.answer) rightSubCount++; });
+        const state = submitted
+          ? (rightSubCount === totalSt ? "done" : (rightSubCount > 0 ? "partial" : "wrong"))
+          : (answeredSub === totalSt ? "done" : (answeredSub > 0 ? "partial" : "empty"));
+        ebFlatList.push({
+          flatIdx: ebFlatList.length,
+          partKey: "part2",
+          partGroupTitle: "Phần II — Đúng / Sai",
+          partColorClass: "text-teal-800",
+          pillLabel: `II.${idx + 1}`,
+          idxInPart: idx,
+          q,
+          qKey: `part2:${q.id}`,
+          state,
+          isFlagged: Boolean(ebFlagged[`part2:${q.id}`])
+        });
+      });
+      if (ebFlags.hasPart3) {
+        p3.forEach((q, idx) => {
+          const val = String(draft.p3[q.id] || "").trim();
+          const state = submitted
+            ? (isShortAnswerMatch(val, q.answer) ? "done" : "wrong")
+            : (val !== "" ? "done" : "empty");
+          ebFlatList.push({
+            flatIdx: ebFlatList.length,
+            partKey: "part3",
+            partGroupTitle: "Phần III — Trả lời ngắn",
+            partColorClass: "text-amber-800",
+            pillLabel: `III.${idx + 1}`,
+            idxInPart: idx,
+            q,
+            qKey: `part3:${q.id}`,
+            state,
+            isFlagged: Boolean(ebFlagged[`part3:${q.id}`])
+          });
+        });
+      }
+      if (p4.length) {
+        const p4GroupTitle = ebFlags.hasPart3 ? "Phần IV — Tự luận" : "Phần III — Tự luận";
+        p4.forEach((q, idx) => {
+          const hasTxt = String((draft.p4 && draft.p4[q.id]) || "").trim() !== "";
+          const hasFile = Array.isArray(draft.p4Files?.[q.id]) && draft.p4Files[q.id].length > 0;
+          const state = (hasTxt || hasFile) ? "done" : "empty";
+          ebFlatList.push({
+            flatIdx: ebFlatList.length,
+            partKey: "part4",
+            partGroupTitle: p4GroupTitle,
+            partColorClass: "text-indigo-800",
+            pillLabel: `TL.${idx + 1}`,
+            idxInPart: idx,
+            q,
+            qKey: `part4:${q.id}`,
+            state,
+            isFlagged: Boolean(ebFlagged[`part4:${q.id}`])
+          });
+        });
+      }
+
+      const ebViewMode = submitted ? "all" : (draft.viewMode === "all" ? "all" : "single");
+      const ebCurIdx = Math.min(Math.max(0, Number(draft.currentFlatIndex || 0)), Math.max(0, ebFlatList.length - 1));
+      draft.currentFlatIndex = ebCurIdx;
+
+      const navCardHtml = renderExamNavigatorCardHtml({
+        prefix: "eb",
+        flatList: ebFlatList,
+        currentIdx: ebCurIdx,
+        viewMode: ebViewMode,
+        isSubmitted: Boolean(submitted),
+        doneCount: doneQ,
+        totalCount: totalQ,
+        mobileDrawerOpen: Boolean(window.__ebMobileNavOpen),
+        onModeFn: "setBankExamViewMode",
+        onJumpFn: "goToBankExamQuestion",
+        onToggleDrawerFn: "toggleEbMobileNavDrawer"
+      });
+
       const examIntroHtml = (exam.image || exam.subtitle) ? `
         <div class="exam-section-card bg-white rounded-2xl border border-emerald-200/90 shadow-sm p-5 space-y-2.5">
           <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">Câu dẫn &amp; Hình ảnh chung của đề thi</div>
@@ -12065,177 +12709,265 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           ${renderBioFigureHtml(exam.image, exam.imageCaption)}
         </div>` : "";
 
-      const part1Html = p1.length ? `
-        <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
-          <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(examScoreStats.p1Max)} điểm)</h4>
-            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi (${fmtScore(examScoreCfg.part1PerQuestion)} điểm / câu đúng${activeAcCfg.shuffleQuestionsAndOptions ? "; câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh" : ""}).</p>
+      const renderEbP1Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const chosen = draft.p1[q.id];
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const optOrder = (shuffleOrder?.p1OptMaps?.[q.id] && shuffleOrder.p1OptMaps[q.id].length === rawOpts.length)
+          ? shuffleOrder.p1OptMaps[q.id]
+          : rawOpts.map((_, i) => i);
+        return `
+          <div id="ebQCard_${item.flatIdx}" class="exam-q-card scroll-mt-24 p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-emerald-800 text-sm">Câu ${idx + 1}.</span>
+              ${renderMetaPill764(q, "part1")}
+            </div>
+            <p class="exam-q-text font-semibold text-slate-900 leading-relaxed">${escapeHTML(q.question)}</p>
+            ${renderBioItemFiguresHtml(q)}
+            <div class="exam-opt-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ${optOrder.map((origOi, displayPos) => {
+                const opt = rawOpts[origOi];
+                const isSelected = chosen === origOi;
+                let cls = "border-slate-200 bg-white hover:border-emerald-400 text-slate-800";
+                if (submitted) {
+                  if (origOi === q.answer) cls = "border-emerald-500 bg-emerald-50 text-emerald-900 font-bold";
+                  else if (isSelected) cls = "border-rose-400 bg-rose-50 text-rose-900";
+                } else if (isSelected) {
+                  cls = "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold ring-2 ring-emerald-200";
+                }
+                return `
+                  <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP1('${escapeHTML(q.id)}', ${origOi})"
+                    class="exam-opt-card text-left px-3.5 py-2.5 rounded-xl border transition text-sm flex items-start gap-2.5 ${cls}">
+                    <span class="exam-opt-badge w-6 h-6 rounded-full border shrink-0 flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${["A", "B", "C", "D"][displayPos] || displayPos + 1}</span>
+                    <span class="leading-snug flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, origOi)}</span>
+                  </button>`;
+              }).join("")}
+            </div>
+            ${submitted && q.explanation ? `<div class="text-xs bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 text-emerald-900"><strong>Giải thích:</strong> ${escapeHTML(q.explanation)}</div>` : ""}
+          </div>`;
+      };
+
+      const renderEbP2Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const stMap = draft.p2[q.id] || {};
+        return `
+          <div id="ebQCard_${item.flatIdx}" class="exam-q-card scroll-mt-24 p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+            <div class="font-bold text-teal-800 text-sm">Câu ${idx + 1}:</div>
+            <div class="exam-q-text text-sm text-slate-800 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
+              <div>${q.context}</div>
+              ${renderBioItemFiguresHtml(q)}
+            </div>
+            <div class="space-y-2">
+              ${(q.statements || []).map((st, si) => {
+                const userVal = stMap[si];
+                const isRight = submitted && userVal === st.answer;
+                return `
+                  <div class="exam-tf-row p-3 rounded-xl border ${submitted ? (isRight ? 'border-emerald-300 bg-emerald-50/60' : 'border-rose-300 bg-rose-50/60') : 'border-slate-200 bg-white'} space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="exam-tf-text text-sm text-slate-800 flex-1">
+                        <span class="font-bold text-teal-800 mr-1">${["a", "b", "c", "d"][si]})</span>
+                        <span>${escapeHTML(st.text)}</span>
+                        <span class="ml-1.5">${renderMetaPill764(st, "part2")}</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP2('${escapeHTML(q.id)}', ${si}, true)"
+                          class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${userVal === true ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400'}">Đúng</button>
+                        <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP2('${escapeHTML(q.id)}', ${si}, false)"
+                          class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${userVal === false ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-300 hover:border-rose-400'}">Sai</button>
+                      </div>
+                    </div>
+                    ${submitted ? `<div class="text-xs ${isRight ? 'text-emerald-800' : 'text-rose-800'}">Đáp án chuẩn: <strong>${st.answer ? 'Đúng' : 'Sai'}</strong>${st.explanation ? ` — ${escapeHTML(st.explanation)}` : ""}</div>` : ""}
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>`;
+      };
+
+      const renderEbP3Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const val = draft.p3[q.id] || "";
+        const isOk = submitted && isShortAnswerMatch(val, q.answer);
+        return `
+          <div id="ebQCard_${item.flatIdx}" class="exam-q-card scroll-mt-24 p-4 rounded-xl border ${submitted ? (isOk ? 'border-emerald-300 bg-emerald-50/50' : 'border-rose-300 bg-rose-50/50') : 'border-slate-200 bg-slate-50/40'} space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-amber-800 text-sm">Câu ${idx + 1}.</span>
+              ${renderMetaPill764(q, "part3")}
+            </div>
+            <p class="exam-q-text font-semibold text-slate-900 leading-relaxed">${escapeHTML(q.question)}</p>
+            ${renderBioItemFiguresHtml(q)}
+            <div class="flex flex-wrap items-center gap-2.5">
+              <input type="text" ${submitted ? "disabled" : ""} value="${escapeHTML(val)}"
+                oninput="inputBankExamP3('${escapeHTML(q.id)}', this.value)"
+                placeholder="Nhập đáp án..."
+                class="w-48 px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold text-sm focus:border-emerald-500 outline-none" />
+              ${q.unit ? `<span class="text-xs font-semibold text-slate-600">${escapeHTML(q.unit)}</span>` : ""}
+              ${submitted ? `<span class="text-xs font-bold ${isOk ? 'text-emerald-700' : 'text-rose-700'}">${isOk ? '✓ Chính xác' : `✗ Đáp án đúng: ${escapeHTML(q.answer)}`}</span>` : ""}
+            </div>
+            ${submitted && q.explanation ? `<div class="text-xs bg-white/90 border border-slate-200 rounded-lg p-3 text-slate-700"><strong>Lời giải:</strong> ${escapeHTML(q.explanation)}</div>` : ""}
+          </div>`;
+      };
+
+      const renderEbP4Card = (item) => {
+        const q = item.q;
+        const idx = item.idxInPart;
+        const val = (draft.p4 && draft.p4[q.id]) || "";
+        const attachedFiles = Array.isArray(draft.p4Files?.[q.id]) ? draft.p4Files[q.id] : [];
+        return `
+          <div id="ebQCard_${item.flatIdx}" class="exam-q-card scroll-mt-24 p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-indigo-800 text-sm">Câu ${idx + 1} (${q.points || 1.5} điểm)</span>
+              <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">${escapeHTML(q.level || "Vận dụng")}</span>
+            </div>
+            <p class="exam-q-text font-semibold text-slate-900 leading-relaxed whitespace-pre-line">${escapeHTML(q.question || "")}</p>
+            ${renderBioItemFiguresHtml(q)}
+            <textarea rows="3" ${submitted ? "disabled" : ""}
+              oninput="inputBankExamP4('${escapeHTML(q.id)}', this.value)"
+              placeholder="Nhập lời giải trực tiếp hoặc đính kèm file PDF / Ảnh / Word bên dưới..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-indigo-500">${escapeHTML(val)}</textarea>
+            <div class="p-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-indigo-900">📎 Nộp bài làm bằng Ảnh / PDF / Word (${attachedFiles.length}/3 tệp)</span>
+                ${!submitted ? `
+                  <label onclick="window.__tqtSuppressBlurUntil = Date.now() + 20000;" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm">
+                    <span>+ Chọn Ảnh / PDF / Word</span>
+                    <input type="file" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif,image/*"
+                      onchange="handleBankExamEssayFileUpload(event, '${escapeHTML(q.id)}')" class="hidden" />
+                  </label>` : `<span class="text-[11px] font-semibold text-slate-500">Đã khóa sau khi nộp</span>`}
+              </div>
+              ${attachedFiles.length === 0 ? `<p class="text-[11px] text-slate-500 mt-1">Hỗ trợ chụp ảnh bài làm trên điện thoại (.jpg, .png, .webp), tệp .pdf hoặc Word (.doc, .docx).</p>` : ""}
+              ${renderEssayAttachmentsListHtml(attachedFiles, q.id, Boolean(submitted))}
+            </div>
+            ${submitted ? `
+              <div class="text-xs bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-emerald-950 space-y-1">
+                <div class="font-extrabold text-emerald-800">✅ Hướng dẫn chấm &amp; Biểu điểm tham khảo:</div>
+                <div class="whitespace-pre-line leading-relaxed">${escapeHTML(q.guide || "Chấm theo biểu điểm của giáo viên.")}</div>
+              </div>` : ""}
+          </div>`;
+      };
+
+      let bodyQuestionsHtml = "";
+      if (!submitted && ebViewMode === "single" && ebFlatList.length > 0) {
+        const activeItem = ebFlatList[ebCurIdx];
+        const partHeaderMeta = {
+          part1: {
+            borderCls: "border-emerald-200",
+            titleCls: "text-emerald-900",
+            title: `PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(examScoreStats.p1Max)} điểm)`,
+            desc: `Chọn 1 phương án đúng nhất (${fmtScore(examScoreCfg.part1PerQuestion)} điểm / câu đúng${activeAcCfg.shuffleQuestionsAndOptions ? "; câu hỏi & đáp án đã trộn" : ""}).`
+          },
+          part2: {
+            borderCls: "border-teal-200",
+            titleCls: "text-teal-900",
+            title: `PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu — ${fmtScore(examScoreStats.p2Max)} điểm)`,
+            desc: `Chọn Đúng hoặc Sai cho từng ý a), b), c), d). (${formatPart2RuleShort(examScoreCfg)})`
+          },
+          part3: {
+            borderCls: "border-amber-200",
+            titleCls: "text-amber-900",
+            title: `PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(examScoreStats.p3Max)} điểm)`,
+            desc: `Nhập kết quả số (${fmtScore(examScoreCfg.part3PerQuestion)} điểm / câu đúng; hỗ trợ dấu phẩy và dấu chấm).`
+          },
+          part4: {
+            borderCls: "border-indigo-200",
+            titleCls: "text-indigo-900",
+            title: `${ebFlags.hasPart3 ? "PHẦN IV" : "PHẦN III"}. Tự luận (${p4.length} câu — ${fmtScore(examScoreStats.p4Max)} điểm)`,
+            desc: `Gõ trực tiếp lời giải hoặc đính kèm tệp Ảnh / PDF / Word.`
+          }
+        };
+        const ph = partHeaderMeta[activeItem.partKey];
+        const activeCardHtml = activeItem.partKey === "part1"
+          ? renderEbP1Card(activeItem)
+          : (activeItem.partKey === "part2"
+            ? renderEbP2Card(activeItem)
+            : (activeItem.partKey === "part3" ? renderEbP3Card(activeItem) : renderEbP4Card(activeItem)));
+
+        const singleNavBar = renderSingleQuestionNavBarHtml({
+          prefix: "eb",
+          currentIdx: ebCurIdx,
+          totalCount: ebFlatList.length,
+          qKey: activeItem.qKey,
+          isFlagged: activeItem.isFlagged,
+          onMoveFn: "moveBankExamQuestion",
+          onFlagFn: "toggleBankExamFlag",
+          onSubmitModalFn: "openBankExamConfirmModal"
+        });
+
+        bodyQuestionsHtml = `
+          <div class="exam-section-card bg-white rounded-2xl border ${ph.borderCls} shadow-sm p-4 sm:p-6 space-y-3 sm:space-y-4">
+            <div class="exam-section-header pb-2.5 border-b border-slate-200">
+              <h4 class="font-extrabold ${ph.titleCls} text-sm sm:text-base">${escapeHTML(ph.title)}</h4>
+              <p class="text-[11px] sm:text-xs text-slate-500">${escapeHTML(ph.desc)}</p>
+            </div>
+            ${activeCardHtml}
           </div>
-          ${p1.map((q, idx) => {
-            const chosen = draft.p1[q.id];
-            const rawOpts = Array.isArray(q.options) ? q.options : [];
-            const optOrder = (shuffleOrder?.p1OptMaps?.[q.id] && shuffleOrder.p1OptMaps[q.id].length === rawOpts.length)
-              ? shuffleOrder.p1OptMaps[q.id]
-              : rawOpts.map((_, i) => i);
-            return `
-              <div class="exam-q-card p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-bold text-emerald-800 text-sm">Câu ${idx + 1}.</span>
-                  ${renderMetaPill764(q, "part1")}
-                </div>
-                <p class="exam-q-text font-semibold text-slate-900 leading-relaxed">${escapeHTML(q.question)}</p>
-                ${renderBioItemFiguresHtml(q)}
-                <div class="exam-opt-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  ${optOrder.map((origOi, displayPos) => {
-                    const opt = rawOpts[origOi];
-                    const isSelected = chosen === origOi;
-                    let cls = "border-slate-200 bg-white hover:border-emerald-400 text-slate-800";
-                    if (submitted) {
-                      if (origOi === q.answer) cls = "border-emerald-500 bg-emerald-50 text-emerald-900 font-bold";
-                      else if (isSelected) cls = "border-rose-400 bg-rose-50 text-rose-900";
-                    } else if (isSelected) {
-                      cls = "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold ring-2 ring-emerald-200";
-                    }
-                    return `
-                      <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP1('${escapeHTML(q.id)}', ${origOi})"
-                        class="exam-opt-card text-left px-3.5 py-2.5 rounded-xl border transition text-sm flex items-start gap-2.5 ${cls}">
-                        <span class="exam-opt-badge w-6 h-6 rounded-full border shrink-0 flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${["A", "B", "C", "D"][displayPos] || displayPos + 1}</span>
-                        <span class="leading-snug flex-1 min-w-0">${escapeHTML(opt)}${renderBioOptionImageHtml(q, origOi)}</span>
-                      </button>`;
-                  }).join("")}
-                </div>
-                ${submitted && q.explanation ? `<div class="text-xs bg-emerald-50/80 border border-emerald-200 rounded-lg p-3 text-emerald-900"><strong>Giải thích:</strong> ${escapeHTML(q.explanation)}</div>` : ""}
-              </div>`;
-          }).join("")}
-        </div>` : "";
+          ${singleNavBar}
+          <div class="hidden sm:flex items-center justify-between pt-1">
+            <button type="button" onclick="exitBankExamView()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-50">
+              ← Thoát &amp; chọn đề khác
+            </button>
+            <span class="text-xs text-slate-500">Bạn có thể bấm vào bất kỳ số câu nào ở bảng phía trên để chuyển câu ngay lập tức.</span>
+          </div>`;
+      } else {
+        const p1Items = ebFlatList.filter(x => x.partKey === "part1");
+        const p2Items = ebFlatList.filter(x => x.partKey === "part2");
+        const p3Items = ebFlatList.filter(x => x.partKey === "part3");
+        const p4Items = ebFlatList.filter(x => x.partKey === "part4");
 
-      const part2Html = p2.length ? `
-        <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
-          <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-teal-900 text-base">PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu — ${fmtScore(examScoreStats.p2Max)} điểm)</h4>
-            <p class="text-xs text-slate-500">Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai. (${escapeHTML(formatPart2RuleShort(examScoreCfg))})</p>
-          </div>
-          ${p2.map((q, idx) => {
-            const stMap = draft.p2[q.id] || {};
-            return `
-              <div class="exam-q-card p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
-                <div class="font-bold text-teal-800 text-sm">Câu ${idx + 1}:</div>
-                <div class="exam-q-text text-sm text-slate-800 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
-                  <div>${q.context}</div>
-                  ${renderBioItemFiguresHtml(q)}
-                </div>
-                <div class="space-y-2">
-                  ${(q.statements || []).map((st, si) => {
-                    const userVal = stMap[si];
-                    const isRight = submitted && userVal === st.answer;
-                    return `
-                      <div class="exam-tf-row p-3 rounded-xl border ${submitted ? (isRight ? 'border-emerald-300 bg-emerald-50/60' : 'border-rose-300 bg-rose-50/60') : 'border-slate-200 bg-white'} space-y-2">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div class="exam-tf-text text-sm text-slate-800 flex-1">
-                            <span class="font-bold text-teal-800 mr-1">${["a", "b", "c", "d"][si]})</span>
-                            <span>${escapeHTML(st.text)}</span>
-                            <span class="ml-1.5">${renderMetaPill764(st, "part2")}</span>
-                          </div>
-                          <div class="flex items-center gap-2 shrink-0">
-                            <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP2('${escapeHTML(q.id)}', ${si}, true)"
-                              class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${userVal === true ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400'}">Đúng</button>
-                            <button type="button" ${submitted ? "disabled" : ""} onclick="selectBankExamP2('${escapeHTML(q.id)}', ${si}, false)"
-                              class="exam-tf-btn px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${userVal === false ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-300 hover:border-rose-400'}">Sai</button>
-                          </div>
-                        </div>
-                        ${submitted ? `<div class="text-xs ${isRight ? 'text-emerald-800' : 'text-rose-800'}">Đáp án chuẩn: <strong>${st.answer ? 'Đúng' : 'Sai'}</strong>${st.explanation ? ` — ${escapeHTML(st.explanation)}` : ""}</div>` : ""}
-                      </div>`;
-                  }).join("")}
-                </div>
-              </div>`;
-          }).join("")}
-        </div>` : "";
+        const part1Html = p1Items.length ? `
+          <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="exam-section-header pb-3 border-b border-slate-200">
+              <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(examScoreStats.p1Max)} điểm)</h4>
+              <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi (${fmtScore(examScoreCfg.part1PerQuestion)} điểm / câu đúng${activeAcCfg.shuffleQuestionsAndOptions ? "; câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh" : ""}).</p>
+            </div>
+            ${p1Items.map(renderEbP1Card).join("")}
+          </div>` : "";
 
-      const part3Html = (ebFlags.hasPart3 && p3.length) ? `
-        <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
-          <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-amber-900 text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(examScoreStats.p3Max)} điểm)</h4>
-            <p class="text-xs text-slate-500">Thí sinh nhập kết quả số vào ô tương ứng (${fmtScore(examScoreCfg.part3PerQuestion)} điểm / câu đúng; hỗ trợ cả dấu phẩy và dấu chấm thập phân).</p>
-          </div>
-          ${p3.map((q, idx) => {
-            const val = draft.p3[q.id] || "";
-            const isOk = submitted && isShortAnswerMatch(val, q.answer);
-            return `
-              <div class="exam-q-card p-4 rounded-xl border ${submitted ? (isOk ? 'border-emerald-300 bg-emerald-50/50' : 'border-rose-300 bg-rose-50/50') : 'border-slate-200 bg-slate-50/40'} space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-bold text-amber-800 text-sm">Câu ${idx + 1}.</span>
-                  ${renderMetaPill764(q, "part3")}
-                </div>
-                <p class="exam-q-text font-semibold text-slate-900 leading-relaxed">${escapeHTML(q.question)}</p>
-                ${renderBioItemFiguresHtml(q)}
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <input type="text" ${submitted ? "disabled" : ""} value="${escapeHTML(val)}"
-                    oninput="inputBankExamP3('${escapeHTML(q.id)}', this.value)"
-                    placeholder="Nhập đáp án..."
-                    class="w-48 px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold text-sm focus:border-emerald-500 outline-none" />
-                  ${q.unit ? `<span class="text-xs font-semibold text-slate-600">${escapeHTML(q.unit)}</span>` : ""}
-                  ${submitted ? `<span class="text-xs font-bold ${isOk ? 'text-emerald-700' : 'text-rose-700'}">${isOk ? '✓ Chính xác' : `✗ Đáp án đúng: ${escapeHTML(q.answer)}`}</span>` : ""}
-                </div>
-                ${submitted && q.explanation ? `<div class="text-xs bg-white/90 border border-slate-200 rounded-lg p-3 text-slate-700"><strong>Lời giải:</strong> ${escapeHTML(q.explanation)}</div>` : ""}
-              </div>`;
-          }).join("")}
-        </div>` : "";
+        const part2Html = p2Items.length ? `
+          <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="exam-section-header pb-3 border-b border-slate-200">
+              <h4 class="font-extrabold text-teal-900 text-base">PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu — ${fmtScore(examScoreStats.p2Max)} điểm)</h4>
+              <p class="text-xs text-slate-500">Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai. (${escapeHTML(formatPart2RuleShort(examScoreCfg))})</p>
+            </div>
+            ${p2Items.map(renderEbP2Card).join("")}
+          </div>` : "";
 
-      const bottomSubmit = !submitted ? `
-        <div class="bg-white rounded-2xl border border-emerald-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-          <button type="button" onclick="exitBankExamView()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">
-            ← Thoát &amp; chọn đề khác
-          </button>
-          <button type="button" onclick="openBankExamConfirmModal()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-600/20 transition">
-            Hoàn thành &amp; Nộp bài thi
-          </button>
-        </div>` : "";
+        const part3Html = (ebFlags.hasPart3 && p3Items.length) ? `
+          <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="exam-section-header pb-3 border-b border-slate-200">
+              <h4 class="font-extrabold text-amber-900 text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(examScoreStats.p3Max)} điểm)</h4>
+              <p class="text-xs text-slate-500">Thí sinh nhập kết quả số vào ô tương ứng (${fmtScore(examScoreCfg.part3PerQuestion)} điểm / câu đúng; hỗ trợ cả dấu phẩy và dấu chấm thập phân).</p>
+            </div>
+            ${p3Items.map(renderEbP3Card).join("")}
+          </div>` : "";
 
-      const part4Html = p4.length ? `
-        <div class="exam-section-card bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 sm:p-6 space-y-5">
-          <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-indigo-900 text-base">${ebFlags.hasPart3 ? "PHẦN IV" : "PHẦN III"}. Tự luận (${p4.length} câu — ${fmtScore(examScoreStats.p4Max)} điểm)</h4>
-            <p class="text-xs text-slate-500">Học sinh có thể gõ trực tiếp lời giải hoặc <strong>đính kèm tệp PDF / Ảnh chụp bài viết tay / Word (.doc, .docx)</strong> (áp dụng tất cả các môn).</p>
-          </div>
-          ${p4.map((q, idx) => {
-            const val = (draft.p4 && draft.p4[q.id]) || "";
-            const attachedFiles = Array.isArray(draft.p4Files?.[q.id]) ? draft.p4Files[q.id] : [];
-            return `
-              <div class="exam-q-card p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-bold text-indigo-800 text-sm">Câu ${idx + 1} (${q.points || 1.5} điểm)</span>
-                  <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">${escapeHTML(q.level || "Vận dụng")}</span>
-                </div>
-                <p class="exam-q-text font-semibold text-slate-900 leading-relaxed whitespace-pre-line">${escapeHTML(q.question || "")}</p>
-                ${renderBioItemFiguresHtml(q)}
-                <textarea rows="3" ${submitted ? "disabled" : ""}
-                  oninput="if (!AppState.activeBankExamDraft.p4) AppState.activeBankExamDraft.p4 = {}; AppState.activeBankExamDraft.p4['${escapeHTML(q.id)}'] = this.value; saveBankExamDraft();"
-                  placeholder="Nhập lời giải trực tiếp hoặc đính kèm file PDF / Ảnh / Word bên dưới..."
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-indigo-500">${escapeHTML(val)}</textarea>
-                <div class="p-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-indigo-900">📎 Nộp bài làm bằng Ảnh / PDF / Word (${attachedFiles.length}/3 tệp)</span>
-                    ${!submitted ? `
-                      <label onclick="window.__tqtSuppressBlurUntil = Date.now() + 20000;" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm">
-                        <span>+ Chọn Ảnh / PDF / Word</span>
-                        <input type="file" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif,image/*"
-                          onchange="handleBankExamEssayFileUpload(event, '${escapeHTML(q.id)}')" class="hidden" />
-                      </label>` : `<span class="text-[11px] font-semibold text-slate-500">Đã khóa sau khi nộp</span>`}
-                  </div>
-                  ${attachedFiles.length === 0 ? `<p class="text-[11px] text-slate-500 mt-1">Hỗ trợ chụp ảnh bài làm trên điện thoại (.jpg, .png, .webp), tệp .pdf hoặc Word (.doc, .docx).</p>` : ""}
-                  ${renderEssayAttachmentsListHtml(attachedFiles, q.id, Boolean(submitted))}
-                </div>
-                ${submitted ? `
-                  <div class="text-xs bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-emerald-950 space-y-1">
-                    <div class="font-extrabold text-emerald-800">✅ Hướng dẫn chấm &amp; Biểu điểm tham khảo:</div>
-                    <div class="whitespace-pre-line leading-relaxed">${escapeHTML(q.guide || "Chấm theo biểu điểm của giáo viên.")}</div>
-                  </div>` : ""}
-              </div>`;
-          }).join("")}
-        </div>` : "";
+        const part4Html = p4Items.length ? `
+          <div class="exam-section-card bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="exam-section-header pb-3 border-b border-slate-200">
+              <h4 class="font-extrabold text-indigo-900 text-base">${ebFlags.hasPart3 ? "PHẦN IV" : "PHẦN III"}. Tự luận (${p4.length} câu — ${fmtScore(examScoreStats.p4Max)} điểm)</h4>
+              <p class="text-xs text-slate-500">Học sinh có thể gõ trực tiếp lời giải hoặc <strong>đính kèm tệp PDF / Ảnh chụp bài viết tay / Word (.doc, .docx)</strong> (áp dụng tất cả các môn).</p>
+            </div>
+            ${p4Items.map(renderEbP4Card).join("")}
+          </div>` : "";
 
-      container.innerHTML = `<div class="exam-mobile-surface space-y-4 sm:space-y-6">${resultBanner}${examIntroHtml}${part1Html}${part2Html}${part3Html}${part4Html}${bottomSubmit}</div>`;
+        const bottomSubmit = !submitted ? `
+          <div class="bg-white rounded-2xl border border-emerald-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <button type="button" onclick="exitBankExamView()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">
+              ← Thoát &amp; chọn đề khác
+            </button>
+            <button type="button" onclick="openBankExamConfirmModal()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-600/20 transition">
+              Hoàn thành &amp; Nộp bài thi
+            </button>
+          </div>` : "";
+
+        bodyQuestionsHtml = `${part1Html}${part2Html}${part3Html}${part4Html}${bottomSubmit}`;
+      }
+
+      container.innerHTML = `<div class="exam-mobile-surface space-y-3 sm:space-y-5">${resultBanner}${navCardHtml}${examIntroHtml}${bodyQuestionsHtml}</div>`;
       typesetMathIn(container);
+      centerActivePillInStrip("ebMobileNavStrip", `ebMobPill_${ebCurIdx}`);
     }
 
     /* =========================================================================
@@ -17632,15 +18364,41 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
 
       populateStudentLoginDropdowns();
 
-      // Phím tắt hỗ trợ Lightbox ảnh, Modal Nhật ký vi phạm & Flashcard
+      // Phím tắt hỗ trợ Lightbox ảnh, Modal Nhật ký vi phạm, Flashcard & Chuyển câu khi làm bài thi
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           closeImageLightbox();
           closeViolationLogModal();
           return;
         }
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+        const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target?.isContentEditable);
+        if (AppState.user?.role === "student" && !isTyping) {
+          if (AppState.studentMode === "exam_bank" && AppState.activeBankExamDraft && !AppState.activeBankExamDraft.submittedResult && AppState.activeBankExamDraft.viewMode !== "all") {
+            if (e.code === "ArrowRight") {
+              e.preventDefault();
+              moveBankExamQuestion(1);
+              return;
+            } else if (e.code === "ArrowLeft") {
+              e.preventDefault();
+              moveBankExamQuestion(-1);
+              return;
+            }
+          }
+          if (AppState.studentMode === "lessons" && AppState.activeLessonTab === "exam" && AppState.activeExamDraft && !AppState.activeExamDraft.submittedResult && AppState.activeExamDraft.viewMode !== "all") {
+            if (e.code === "ArrowRight") {
+              e.preventDefault();
+              moveLessonExamQuestion(1);
+              return;
+            } else if (e.code === "ArrowLeft") {
+              e.preventDefault();
+              moveLessonExamQuestion(-1);
+              return;
+            }
+          }
+        }
         if (AppState.user?.role === "student" && AppState.studentMode === "lessons" && AppState.activeLessonTab === "theory" && AppState.flashcardMode) {
-          if (e.code === "Space" && e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") {
+          if (e.code === "Space" && !isTyping) {
             e.preventDefault();
             flipFlashcard();
           } else if (e.code === "ArrowRight") {
