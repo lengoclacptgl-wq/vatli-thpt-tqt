@@ -65,6 +65,12 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Mammoth.js CDN (Word .docx parser) -->
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <!-- JSZip CDN (Lossless OMML / MathType equation extractor for .docx) -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <!-- KaTeX CDN (MathType-grade formula typesetting) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <!-- PDF.js CDN (PDF .pdf parser) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <!-- Native Word (.docx) Generator (local bundle, A4 Times New Roman) -->
@@ -81,6 +87,76 @@
 
     * {
       box-sizing: border-box;
+    }
+
+    /* Chuẩn hiển thị công thức MathType (KaTeX + chế độ dự phòng ngoại tuyến) */
+    .katex {
+      font-size: 1.04em;
+      line-height: 1.2;
+    }
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      margin: 0.5em 0;
+    }
+    .mt-inline {
+      font-family: "Times New Roman", Times, Georgia, serif;
+      display: inline-flex;
+      align-items: baseline;
+      vertical-align: baseline;
+      line-height: 1.15;
+    }
+    .mt-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.14em;
+      font-size: 0.88em;
+      line-height: 1.05;
+    }
+    .mt-frac-num {
+      border-bottom: 1px solid currentColor;
+      padding: 0 0.2em 0.06em;
+      text-align: center;
+    }
+    .mt-frac-den {
+      padding: 0.06em 0.2em 0;
+      text-align: center;
+    }
+    .mt-sqrt {
+      display: inline-flex;
+      align-items: stretch;
+      vertical-align: middle;
+    }
+    .mt-sqrt-sym {
+      font-size: 1.12em;
+      line-height: 1;
+      margin-right: 0.04em;
+    }
+    .mt-sqrt-body {
+      border-top: 1px solid currentColor;
+      padding: 0.05em 0.16em 0;
+    }
+    .mt-vec {
+      position: relative;
+      display: inline-block;
+      padding-top: 0.15em;
+    }
+    .mt-vec::before {
+      content: "→";
+      position: absolute;
+      top: -0.45em;
+      left: 50%;
+      transform: translateX(-50%) scale(0.78);
+      font-style: normal;
+      line-height: 1;
+    }
+    .mt-over {
+      border-top: 1px solid currentColor;
+      display: inline-block;
+      line-height: 1.05;
+      padding-top: 0.04em;
     }
 
     html, body, button, input, select, textarea {
@@ -5105,8 +5181,507 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
     /* =========================================================================
        3B. KHO ĐỀ THI MẪU CHUẨN CẤU TRÚC QĐ 764 CHO CẢ 3 KHỐI (10 - 11 - 12)
        ========================================================================= */
+    function getUploadedVl10TxExams() {
+      const m2AntiCheat = {
+        preset: "level2",
+        requireFullscreenAndTabLock: true,
+        shuffleQuestionsAndOptions: true,
+        enableAiCamera: false,
+        saveEvidencePhotos: false,
+        maxViolations: 3,
+        exceedAction: "auto_submit"
+      };
+      return [
+        {
+          id: "eb-vl10-tx1-01",
+          subject: "vatli",
+          grade: "10",
+          category: "Kiểm tra Thường xuyên",
+          title: "Đề Kiểm tra thường xuyên học kỳ I — Vật lí 10 (Đề số 01)",
+          subtitle: "Kiểm tra thường xuyên học kỳ I — Vật lí 10 (Bộ sách Kết nối tri thức). Công thức hiển thị chuẩn MathType.",
+          durationMinutes: 50,
+          standard: "QD764",
+          antiCheatConfig: m2AntiCheat,
+          part1: [
+            {
+              id: "vl10tx1-p1-1",
+              level: "Biết",
+              competency: "NT",
+              question: "Mục tiêu cốt lõi của việc học tập môn Vật lí trong trường phổ thông là gì?",
+              options: [
+                "Giúp học sinh hình thành, phát triển năng lực vật lí và khám phá các quy luật tự nhiên.",
+                "Ghi nhớ thuộc lòng mọi công thức toán học trừu tượng.",
+                "Học cách lắp ráp và chế tạo động cơ máy móc mà không cần hiểu bản chất.",
+                "Đạt điểm số cao trong các kì thi học kì."
+              ],
+              answer: 0,
+              explanation: "Mục tiêu cốt lõi của môn Vật lí ở trường phổ thông là hình thành, phát triển năng lực vật lí và khám phá các quy luật tự nhiên."
+            },
+            {
+              id: "vl10tx1-p1-2",
+              level: "Biết",
+              competency: "NT",
+              question: "Hai phương pháp nghiên cứu cốt lõi được sử dụng xuyên suốt trong lịch sử Vật lí là:",
+              options: [
+                "phương pháp thực nghiệm và phương pháp mô hình.",
+                "phương pháp phỏng đoán và phương pháp kiểm chứng.",
+                "phương pháp quy nạp và phương pháp diễn dịch lý thuyết.",
+                "phương pháp giải tích và phương pháp thống kê."
+              ],
+              answer: 0,
+              explanation: "Hai phương pháp nghiên cứu cốt lõi của Vật lí là phương pháp thực nghiệm và phương pháp mô hình."
+            },
+            {
+              id: "vl10tx1-p1-3",
+              level: "Biết",
+              competency: "TH",
+              question: "Trong phòng thực hành Vật lí, biển báo tam giác viền đen, nền vàng vẽ hình ngọn lửa mang ý nghĩa cảnh báo gì?",
+              options: [
+                "Khu vực có vật liệu dễ cháy hoặc có nguy cơ cháy nổ.",
+                "Khu vực có điện áp cao nguy hiểm.",
+                "Nơi lưu trữ chất độc hoá học ăn mòn.",
+                "Nơi có bức xạ ion hoá nguy hiểm."
+              ],
+              answer: 0,
+              explanation: "Biển báo hình tam giác viền đen, nền vàng có hình ngọn lửa cảnh báo khu vực có vật liệu dễ cháy hoặc có nguy cơ cháy nổ."
+            },
+            {
+              id: "vl10tx1-p1-4",
+              level: "Hiểu",
+              competency: "TH",
+              question: "Sai số hệ thống xuất hiện trong quá trình đo đạc chủ yếu do nguyên nhân nào sau đây?",
+              options: [
+                "Dụng cụ đo có độ chính xác chưa cao hoặc chưa được hiệu chỉnh đúng điểm $0$ ban đầu.",
+                "Gió thổi hoặc rung lắc ngẫu nhiên của bàn thí nghiệm trong lúc đọc.",
+                "Khả năng tập trung và phản xạ đọc kết quả của mắt ở từng thời điểm khác nhau.",
+                "Nhiệt độ môi trường thay đổi đột ngột giữa các lần đo."
+              ],
+              answer: 0,
+              explanation: "Sai số hệ thống phát sinh chủ yếu do dụng cụ đo có độ chính xác chưa cao hoặc chưa được hiệu chỉnh đúng điểm $0$ ban đầu."
+            },
+            {
+              id: "vl10tx1-p1-5",
+              level: "Hiểu",
+              competency: "TH",
+              question: "Một học sinh đo chiều dài tấm thép thu được kết quả: $L = (20{,}5 \\pm 0{,}2)\\text{ cm}$. Sai số tuyệt đối của phép đo này bằng:",
+              options: [
+                "$0{,}2\\text{ cm}$.",
+                "$20{,}5\\text{ cm}$.",
+                "$0{,}4\\text{ cm}$.",
+                "$0{,}98\\%$."
+              ],
+              answer: 0,
+              explanation: "Trong cách viết kết quả đo $A = \\overline{A} \\pm \\Delta A$, giá trị $\\Delta A = 0{,}2\\text{ cm}$ là sai số tuyệt đối của phép đo."
+            },
+            {
+              id: "vl10tx1-p1-6",
+              level: "Biết",
+              competency: "NT",
+              question: "Khi một vật chuyển động thẳng và không đổi chiều, mối quan hệ giữa quãng đường đi được $s$ và độ lớn độ dịch chuyển $d$ là:",
+              options: [
+                "$s = d$.",
+                "$s > d$.",
+                "$s < d$.",
+                "$s = -d$."
+              ],
+              answer: 0,
+              explanation: "Khi vật chuyển động thẳng và không đổi chiều thì quãng đường đi được bằng độ lớn độ dịch chuyển ($s = d$)."
+            },
+            {
+              id: "vl10tx1-p1-7",
+              level: "Hiểu",
+              competency: "NT",
+              question: "Đồ thị độ dịch chuyển – thời gian ($d - t$) của một chất điểm là một đường thẳng nằm ngang song song với trục thời gian $t$. Điều này chứng tỏ chất điểm:",
+              options: [
+                "đang đứng yên tại một vị trí cố định.",
+                "đang chuyển động thẳng đều cùng chiều dương.",
+                "đang chuyển động thẳng đều ngược chiều dương.",
+                "đang chuyển động nhanh dần đều."
+              ],
+              answer: 0,
+              explanation: "Độ dịch chuyển không đổi theo thời gian (đường thẳng song song trục $t$) chứng tỏ vật đang đứng yên tại một vị trí cố định."
+            },
+            {
+              id: "vl10tx1-p1-8",
+              level: "Biết",
+              competency: "NT",
+              question: "Trong chuyển động thẳng nhanh dần đều, vectơ gia tốc $\\vec{a}$ và vectơ vận tốc $\\vec{v}$ có đặc điểm gì?",
+              options: [
+                "Cùng phương, cùng chiều ($a \\cdot v > 0$).",
+                "Cùng phương, ngược chiều ($a \\cdot v < 0$).",
+                "Vuông góc với nhau.",
+                "Hợp với nhau một góc tù."
+              ],
+              answer: 0,
+              explanation: "Trong chuyển động thẳng nhanh dần đều, vectơ gia tốc cùng phương và cùng chiều với vectơ vận tốc ($a \\cdot v > 0$)."
+            },
+            {
+              id: "vl10tx1-p1-9",
+              level: "Biết",
+              competency: "TH",
+              question: "Trong thí nghiệm đo gia tốc rơi tự do tại phòng thực hành Vật lí, hai thiết bị chính dùng để đo thời gian rơi của vật là:",
+              options: [
+                "đồng hồ đo thời gian hiện số và cổng quang điện.",
+                "đồng hồ bấm giây cơ học và thước cuộn kim loại.",
+                "tốc kế điện tử và cảm biến lực.",
+                "điện kế và ampe kế."
+              ],
+              answer: 0,
+              explanation: "Để đo thời gian rơi của vật trong thí nghiệm đo gia tốc rơi tự do, người ta dùng đồng hồ đo thời gian hiện số và cổng quang điện."
+            },
+            {
+              id: "vl10tx1-p1-10",
+              level: "Biết",
+              competency: "NT",
+              question: "Quỹ đạo chuyển động của một vật bị ném theo phương ngang trong không khí (bỏ qua sức cản) có dạng là một:",
+              options: [
+                "nhánh đường parabol.",
+                "cung tròn tâm tại điểm ném.",
+                "đường thẳng dốc xuống mặt đất.",
+                "đường hyperbol."
+              ],
+              answer: 0,
+              explanation: "Quỹ đạo của vật ném ngang khi bỏ qua sức cản không khí là một nhánh đường parabol."
+            },
+            {
+              id: "vl10tx1-p1-11",
+              level: "Biết",
+              competency: "NT",
+              question: "Đại lượng vật lí nào sau đây là số đo mức quán tính của một vật?",
+              options: [
+                "Khối lượng của vật.",
+                "Trọng lượng của vật.",
+                "Vận tốc tức thời của vật.",
+                "Thể tích của vật."
+              ],
+              answer: 0,
+              explanation: "Khối lượng là đại lượng đặc trưng cho mức quán tính của vật."
+            },
+            {
+              id: "vl10tx1-p1-12",
+              level: "Biết",
+              competency: "NT",
+              question: "Lực và phản lực trong định luật 3 Newton có đặc điểm nào sau đây?",
+              options: [
+                "Cùng phương, ngược chiều, cùng độ lớn và đặt vào hai vật tương tác khác nhau.",
+                "Cùng phương, cùng chiều và cùng đặt vào một vật.",
+                "Triệt tiêu lẫn nhau vì chúng là hai lực cân bằng.",
+                "Xuất hiện lệch thời gian, lực có trước phản lực có sau."
+              ],
+              answer: 0,
+              explanation: "Lực và phản lực luôn xuất hiện đồng thời, cùng phương, ngược chiều, cùng độ lớn nhưng đặt vào hai vật khác nhau nên không triệt tiêu nhau."
+            }
+          ],
+          part2: [
+            {
+              id: "vl10tx1-p2-1",
+              context: "Một xe tải chở cà phê có tổng khối lượng $m = 4000\\text{ kg}$ đang chạy thẳng đều với tốc độ không đổi $v = 54\\text{ km/h}$ trên tuyến đường Quốc lộ 14 qua tỉnh Gia Lai.",
+              statements: [
+                { level: "Biết", competency: "NT", text: "Hợp lực của tất cả các lực tác dụng lên xe tải khi xe đang chuyển động thẳng đều có độ lớn bằng $0$.", answer: true, explanation: "Theo định luật 1 Newton, vật chuyển động thẳng đều thì hợp lực tác dụng lên vật bằng $0$." },
+                { level: "Hiểu", competency: "NT", text: "Mức quán tính của xe tải khi chở đầy hàng lớn hơn khi xe chạy không tải, khiến xe khó thay đổi vận tốc đột ngột hơn.", answer: true, explanation: "Khối lượng càng lớn thì mức quán tính càng lớn." },
+                { level: "Hiểu", competency: "VD", text: "Nếu tài xế bất ngờ phanh gấp, các bao cà phê trên thùng xe có xu hướng bị xô dồn về phía đuôi xe.", answer: false, explanation: "Do quán tính, khi xe phanh gấp, các bao cà phê có xu hướng bị xô dồn về phía trước (đầu xe)." },
+                { level: "Vận dụng", competency: "VD", text: "Để đảm bảo an toàn, nếu xe đang chạy ở tốc độ $54\\text{ km/h}$ ($15\\text{ m/s}$) và phanh với gia tốc có độ lớn $2\\text{ m/s}^2$ thì xe cần ít nhất $7{,}5\\text{ s}$ mới dừng lại hẳn.", answer: true, explanation: "Thời gian phanh đến khi dừng hẳn: $t = \\dfrac{v_0}{|a|} = \\dfrac{15}{2} = 7{,}5\\text{ s}$." }
+              ]
+            },
+            {
+              id: "vl10tx1-p2-2",
+              context: "Hai bạn học sinh Nam (khối lượng $m_1 = 50\\text{ kg}$) và Bình (khối lượng $m_2 = 60\\text{ kg}$) cùng ngồi trên hai chiếc xe lăn đứng yên trên sàn tập bằng phẳng. Nam dùng hai tay đẩy mạnh vào vai Bình một lực nằm ngang có độ lớn $F = 120\\text{ N}$ (bỏ qua ma sát ở trục bánh xe).",
+              statements: [
+                { level: "Biết", competency: "NT", text: "Khi Nam đẩy Bình thì đồng thời Bình cũng tác dụng trở lại Nam một phản lực có cùng phương, ngược chiều và cùng độ lớn bằng $120\\text{ N}$.", answer: true, explanation: "Theo định luật 3 Newton, lực và phản lực cùng phương, ngược chiều và cùng độ lớn $120\\text{ N}$." },
+                { level: "Hiểu", competency: "NT", text: "Lực của Nam tác dụng lên Bình và phản lực của Bình tác dụng lên Nam là hai lực cân bằng nên tự triệt tiêu lẫn nhau, khiến cả hai bạn vẫn đứng yên.", answer: false, explanation: "Hai lực này đặt vào hai vật khác nhau (Nam và Bình) nên không phải hai lực cân bằng và không triệt tiêu nhau." },
+                { level: "Hiểu", competency: "VD", text: "Ngay sau khi đẩy, độ lớn gia tốc của Nam lớn hơn độ lớn gia tốc của Bình.", answer: true, explanation: "Cùng độ lớn lực $F = 120\\text{ N}$ nhưng $m_1 = 50\\text{ kg} < m_2 = 60\\text{ kg}$ nên $a_1 = \\dfrac{F}{m_1} > a_2 = \\dfrac{F}{m_2}$." },
+                { level: "Vận dụng", competency: "VD", text: "Ngay trong lúc tương tác, độ lớn gia tốc của bạn Bình thu được bằng $2\\text{ m/s}^2$.", answer: true, explanation: "Theo định luật 2 Newton: $a_2 = \\dfrac{F}{m_2} = \\dfrac{120}{60} = 2\\text{ m/s}^2$." }
+              ]
+            }
+          ],
+          part3: [
+            {
+              id: "vl10tx1-p3-1",
+              level: "Hiểu",
+              competency: "VD",
+              question: "Một vật nhỏ được thả rơi tự do từ độ cao $h = 45\\text{ m}$ so với mặt đất tại nơi có gia tốc trọng trường $g = 10\\text{ m/s}^2$. Thời gian từ lúc thả đến khi vật chạm đất bằng bao nhiêu giây?",
+              answer: "3",
+              unit: "s",
+              explanation: "Thời gian rơi tự do là $t = \\sqrt{\\dfrac{2h}{g}} = \\sqrt{\\dfrac{2 \\cdot 45}{10}} = 3\\text{ s}$."
+            },
+            {
+              id: "vl10tx1-p3-2",
+              level: "Hiểu",
+              competency: "VD",
+              question: "Hai lực đồng quy $\\vec{F}_1$ và $\\vec{F}_2$ vuông góc với nhau và có độ lớn lần lượt là $F_1 = 30\\text{ N}$ và $F_2 = 40\\text{ N}$. Hợp lực $\\vec{F} = \\vec{F}_1 + \\vec{F}_2$ có độ lớn bằng bao nhiêu Newton?",
+              answer: "50",
+              unit: "N",
+              explanation: "Vì hai lực vuông góc nên độ lớn hợp lực là $F = \\sqrt{F_1^2 + F_2^2} = \\sqrt{30^2 + 40^2} = 50\\text{ N}$."
+            },
+            {
+              id: "vl10tx1-p3-3",
+              level: "Vận dụng",
+              competency: "VD",
+              question: "Một chiếc xe tải chở nông sản có tổng khối lượng $m = 2500\\text{ kg}$ đang đứng yên thì bắt đầu tăng tốc dưới tác dụng của lực kéo động cơ $F = 5000\\text{ N}$. Bỏ qua mọi ma sát. Tốc độ của xe sau $10\\text{ s}$ kể từ lúc xuất phát bằng bao nhiêu $\\text{m/s}$?",
+              answer: "20",
+              unit: "m/s",
+              explanation: "Gia tốc của xe là $a = \\dfrac{F}{m} = \\dfrac{5000}{2500} = 2\\text{ m/s}^2$; tốc độ sau $10\\text{ s}$ là $v = a \\cdot t = 2 \\cdot 10 = 20\\text{ m/s}$."
+            },
+            {
+              id: "vl10tx1-p3-4",
+              level: "Vận dụng",
+              competency: "VD",
+              question: "Một khối gỗ khối lượng $m = 5\\text{ kg}$ trượt đều trên mặt sàn nằm ngang dưới tác dụng của lực kéo nằm ngang có độ lớn $F = 15\\text{ N}$. Lấy $g = 10\\text{ m/s}^2$. Hệ số ma sát trượt giữa khối gỗ và mặt sàn bằng bao nhiêu?",
+              answer: "0,3",
+              unit: "",
+              explanation: "Do khối gỗ trượt đều nên $F_{\\text{ms}} = F = 15\\text{ N}$; hệ số ma sát trượt là $\\mu = \\dfrac{F_{\\text{ms}}}{mg} = \\dfrac{15}{5 \\cdot 10} = 0{,}3$."
+            }
+          ],
+          part4: []
+        },
+        {
+          id: "eb-vl10-tx1-02",
+          subject: "vatli",
+          grade: "10",
+          category: "Kiểm tra Thường xuyên",
+          title: "Đề Kiểm tra thường xuyên học kỳ I — Vật lí 10 (Đề số 02)",
+          subtitle: "Kiểm tra thường xuyên học kỳ I — Vật lí 10 (Bộ sách Kết nối tri thức). Công thức hiển thị chuẩn MathType.",
+          durationMinutes: 50,
+          standard: "QD764",
+          antiCheatConfig: m2AntiCheat,
+          part1: [
+            {
+              id: "vl10tx2-p1-1",
+              level: "Biết",
+              competency: "NT",
+              question: "Đối tượng nghiên cứu trọng tâm của Vật lí bao gồm các dạng vận động của:",
+              options: [
+                "vật chất và năng lượng.",
+                "các loài sinh vật sống trong tự nhiên.",
+                "các phản ứng hoá học tổng hợp chất mới.",
+                "cấu tạo địa chất và các tầng địa tầng của Trái Đất."
+              ],
+              answer: 0,
+              explanation: "Đối tượng nghiên cứu của Vật lí gồm các dạng vận động của vật chất và năng lượng."
+            },
+            {
+              id: "vl10tx2-p1-2",
+              level: "Biết",
+              competency: "NT",
+              question: "Thành tựu mang tính bước ngoặt nào trong Vật lí đã trực tiếp mở đầu cho cuộc Cách mạng công nghiệp lần thứ nhất?",
+              options: [
+                "Động cơ hơi nước của James Watt.",
+                "Máy phát điện xoay chiều của Faraday.",
+                "Thuyết tương đối của Albert Einstein.",
+                "Máy tính điện tử kỹ thuật số."
+              ],
+              answer: 0,
+              explanation: "Động cơ hơi nước của James Watt là thành tựu vật lí mở đầu cho cuộc Cách mạng công nghiệp lần thứ nhất."
+            },
+            {
+              id: "vl10tx2-p1-3",
+              level: "Biết",
+              competency: "TH",
+              question: "Khi sử dụng nguồn điện xoay chiều trong phòng thí nghiệm, quy tắc an toàn cơ bản nào sau đây BẮT BUỘC phải tuân thủ?",
+              options: [
+                "Chỉ cắm phích điện vào nguồn sau khi đã kiểm tra toàn bộ mạch điện và khóa điện K đang ngắt.",
+                "Cắm điện trước rồi mới bắt đầu mắc các linh kiện và dây dẫn.",
+                "Dùng tay ướt để rút phích cắm cho nhanh nguội.",
+                "Tự ý thay đổi nguồn điện từ $6\\text{ V}$ lên $220\\text{ V}$ khi mạch đang hoạt động."
+              ],
+              answer: 0,
+              explanation: "Phải kiểm tra toàn bộ mạch điện và đảm bảo khóa điện K đang ngắt trước khi cắm phích điện vào nguồn."
+            },
+            {
+              id: "vl10tx2-p1-4",
+              level: "Hiểu",
+              competency: "TH",
+              question: "Khi phát hiện dây dẫn điện trong phòng thực hành bị chập, bốc khói và phát tia lửa, hành động đúng đắn và an toàn nhất là:",
+              options: [
+                "ngắt ngay cầu dao điện tổng (aptomat) của phòng rồi báo cho giáo viên hướng dẫn.",
+                "đổ trực tiếp một xô nước lạnh vào chỗ chập điện để dập lửa.",
+                "dùng tay không giật mạnh dây dẫn ra khỏi ổ cắm.",
+                "tiếp tục làm thí nghiệm cho xong để tránh trễ giờ."
+              ],
+              answer: 0,
+              explanation: "Khi có sự cố chập điện, cần ngắt ngay cầu dao tổng (aptomat) và báo cho giáo viên hướng dẫn."
+            },
+            {
+              id: "vl10tx2-p1-5",
+              level: "Biết",
+              competency: "TH",
+              question: "Phép đo trực tiếp một đại lượng vật lí là phép đo:",
+              options: [
+                "so sánh trực tiếp đại lượng cần đo với dụng cụ đo và đọc kết quả trên thang đo.",
+                "xác định đại lượng cần đo thông qua công thức liên hệ với các đại lượng đo trực tiếp.",
+                "phỏng đoán đại lượng qua trực giác của người quan sát.",
+                "chỉ dựa trên tính toán lý thuyết từ các định luật vật lí."
+              ],
+              answer: 0,
+              explanation: "Phép đo trực tiếp là so sánh trực tiếp đại lượng cần đo với dụng cụ đo và đọc kết quả trên thang đo."
+            },
+            {
+              id: "vl10tx2-p1-6",
+              level: "Biết",
+              competency: "TH",
+              question: "Sai số tỉ đối $\\delta A$ của phép đo đại lượng $A$ được tính theo công thức nào sau đây?",
+              options: [
+                "$\\delta A = \\dfrac{\\Delta A}{A} \\times 100\\%$.",
+                "$\\delta A = \\dfrac{A}{\\Delta A} \\times 100\\%$.",
+                "$\\delta A = A \\times \\Delta A$.",
+                "$\\delta A = A - \\Delta A$."
+              ],
+              answer: 0,
+              explanation: "Sai số tỉ đối được tính bằng tỉ số giữa sai số tuyệt đối $\\Delta A$ và giá trị đại lượng $A$, nhân với $100\\%$."
+            },
+            {
+              id: "vl10tx2-p1-7",
+              level: "Biết",
+              competency: "NT",
+              question: "Đại lượng vật lí nào sau đây là đại lượng vectơ, cho biết độ dài và hướng của sự thay đổi vị trí của vật?",
+              options: [
+                "Độ dịch chuyển.",
+                "Quãng đường đi được.",
+                "Tốc độ trung bình.",
+                "Thời gian chuyển động."
+              ],
+              answer: 0,
+              explanation: "Độ dịch chuyển là đại lượng vectơ cho biết độ dài và hướng của sự thay đổi vị trí của vật."
+            },
+            {
+              id: "vl10tx2-p1-8",
+              level: "Vận dụng",
+              competency: "VD",
+              question: "Hai chất điểm A và B xuất phát cùng lúc từ gốc toạ độ. Trên đồ thị $d - t$, đường biểu diễn của vật A tạo với trục $Ot$ góc $60^\\circ$, đường biểu diễn của vật B tạo góc $30^\\circ$. Tỉ số vận tốc $\\dfrac{v_A}{v_B}$ bằng:",
+              options: [
+                "$3$.",
+                "$\\dfrac{1}{3}$.",
+                "$\\sqrt{3}$.",
+                "$\\dfrac{1}{\\sqrt{3}}$."
+              ],
+              answer: 0,
+              explanation: "Hệ số góc trên đồ thị $d - t$ là vận tốc, nên $\\dfrac{v_A}{v_B} = \\dfrac{\\tan 60^\\circ}{\\tan 30^\\circ} = \\dfrac{\\sqrt{3}}{1/\\sqrt{3}} = 3$."
+            },
+            {
+              id: "vl10tx2-p1-9",
+              level: "Biết",
+              competency: "NT",
+              question: "Hệ thức độc lập thời gian liên hệ giữa gia tốc $a$, vận tốc ban đầu $v_0$, vận tốc sau $v$ và độ dịch chuyển $d$ trong chuyển động thẳng biến đổi đều là:",
+              options: [
+                "$v^2 - v_0^2 = 2ad$.",
+                "$v^2 + v_0^2 = 2ad$.",
+                "$v - v_0 = 2ad$.",
+                "$v^2 - v_0^2 = ad$."
+              ],
+              answer: 0,
+              explanation: "Công thức độc lập thời gian trong chuyển động thẳng biến đổi đều là $v^2 - v_0^2 = 2ad$."
+            },
+            {
+              id: "vl10tx2-p1-10",
+              level: "Hiểu",
+              competency: "NT",
+              question: "Tầm ném xa $L$ của một vật ném ngang phụ thuộc vào những yếu tố nào sau đây?",
+              options: [
+                "Vận tốc ban đầu $v_0$ và độ cao ném $h$.",
+                "Khối lượng của vật và hình dạng vật ném.",
+                "Thể tích của vật và nhiệt độ không khí.",
+                "Chỉ phụ thuộc vào gia tốc trọng trường $g$."
+              ],
+              answer: 0,
+              explanation: "Tầm ném xa của vật ném ngang $L = v_0\\sqrt{\\dfrac{2h}{g}}$ phụ thuộc vào vận tốc ban đầu $v_0$ và độ cao ném $h$ (tại nơi có $g$ xác định)."
+            },
+            {
+              id: "vl10tx2-p1-11",
+              level: "Hiểu",
+              competency: "VD",
+              question: "Tác dụng một lực $F$ không đổi lên một vật có khối lượng $m$ thì vật thu được gia tốc $a$. Nếu tăng lực tác dụng lên thành $2F$ đồng thời giảm khối lượng vật còn $\\dfrac{m}{2}$ thì gia tốc của vật sẽ:",
+              options: [
+                "tăng lên $4$ lần.",
+                "tăng lên $2$ lần.",
+                "giảm đi $2$ lần.",
+                "không đổi."
+              ],
+              answer: 0,
+              explanation: "Theo định luật 2 Newton $a = \\dfrac{F}{m}$, khi $F' = 2F$ và $m' = \\dfrac{m}{2}$ thì $a' = \\dfrac{2F}{m/2} = 4a$."
+            },
+            {
+              id: "vl10tx2-p1-12",
+              level: "Biết",
+              competency: "NT",
+              question: "Một vận động viên bơi lội dùng tay và chân đạp mạnh vào nước về phía sau để cơ thể lao nhanh về phía trước. Hiện tượng này được giải thích trực tiếp bằng:",
+              options: [
+                "định luật 3 Newton.",
+                "định luật 1 Newton.",
+                "định luật vạn vật hấp dẫn.",
+                "định luật bảo toàn cơ năng."
+              ],
+              answer: 0,
+              explanation: "Nước tác dụng phản lực đẩy người về phía trước khi người đạp nước về phía sau theo định luật 3 Newton."
+            }
+          ],
+          part2: [
+            {
+              id: "vl10tx2-p2-1",
+              context: "Một nhân viên siêu thị đẩy một xe chở hàng có tổng khối lượng $m = 50\\text{ kg}$ đang đứng yên trên mặt sàn phẳng nằm ngang bằng một lực đẩy nằm ngang có độ lớn không đổi $F = 100\\text{ N}$ (bỏ qua ma sát ở trục bánh xe).",
+              statements: [
+                { level: "Biết", competency: "NT", text: "Xe chở hàng sẽ thu được gia tốc có hướng cùng với hướng lực đẩy của nhân viên.", answer: true, explanation: "Theo định luật 2 Newton $\\vec{a} = \\dfrac{\\vec{F}}{m}$, gia tốc cùng hướng với hợp lực." },
+                { level: "Hiểu", competency: "NT", text: "Nếu nhân viên giữ nguyên hướng và độ lớn lực đẩy nhưng chất thêm hàng hóa lên xe để tổng khối lượng tăng gấp đôi thì độ lớn gia tốc của xe cũng tăng lên gấp đôi.", answer: false, explanation: "Gia tốc tỉ lệ nghịch với khối lượng nên khi $m$ tăng gấp đôi thì $a$ giảm một nửa." },
+                { level: "Hiểu", competency: "NT", text: "Khi xe đang chuyển động, nếu nhân viên ngừng đẩy (lực đẩy bằng $0$, bỏ qua ma sát) thì xe sẽ lập tức dừng lại ngay tại chỗ.", answer: false, explanation: "Theo định luật 1 Newton, khi hợp lực bằng $0$ xe tiếp tục chuyển động thẳng đều." },
+                { level: "Vận dụng", competency: "VD", text: "Với lực đẩy $100\\text{ N}$ và tổng khối lượng $50\\text{ kg}$, độ lớn gia tốc của xe chở hàng thu được là $2\\text{ m/s}^2$.", answer: true, explanation: "Ta có $a = \\dfrac{F}{m} = \\dfrac{100}{50} = 2\\text{ m/s}^2$." }
+              ]
+            },
+            {
+              id: "vl10tx2-p2-2",
+              context: "Hệ thống chống bó cứng phanh ABS (Anti-lock Braking System) được trang bị trên các dòng xe ô tô hiện đại. Khi tài xế đạp phanh khẩn cấp, hệ thống tự động nhấp nhả má phanh liên tục hàng chục lần trong một giây.",
+              statements: [
+                { level: "Biết", competency: "NT", text: "Hệ thống ABS giúp ngăn chặn tình trạng bánh xe bị khóa cứng (bó phanh) và trượt lết trên mặt đường.", answer: true, explanation: "ABS nhấp nhả phanh liên tục giúp bánh xe không bị bó cứng trượt lết." },
+                { level: "Hiểu", competency: "VD", text: "Khi bánh xe bị bó cứng trượt lết hoàn toàn trên đường, người lái vẫn có thể xoay vô lăng để đánh lái chuyển hướng xe bình thường.", answer: false, explanation: "Khi bánh trước bị bó cứng trượt lết, xe bị mất khả năng dẫn hướng theo vô lăng." },
+                { level: "Hiểu", competency: "NT", text: "Khi bánh xe bị bó cứng trượt lết, lực cản của mặt đường là lực ma sát trượt, thường có độ lớn nhỏ hơn lực ma sát nghỉ cực đại khi bánh xe còn lăn không trượt.", answer: true, explanation: "Thông thường hệ số ma sát trượt nhỏ hơn hệ số ma sát nghỉ cực đại." },
+                { level: "Vận dụng", competency: "VD", text: "Nhờ duy trì chuyển động lăn không trượt của bánh xe trong lúc phanh khẩn cấp, ABS vừa tận dụng được ma sát nghỉ có độ lớn cao để rút ngắn quãng đường phanh vừa giúp tài xế đánh lái tránh chướng ngại vật an toàn.", answer: true, explanation: "Duy trì trạng thái lăn không trượt vừa tối ưu lực phanh (ma sát nghỉ) vừa giữ khả năng đánh lái tránh vật cản." }
+              ]
+            }
+          ],
+          part3: [
+            {
+              id: "vl10tx2-p3-1",
+              level: "Hiểu",
+              competency: "VD",
+              question: "Một máy bay trực thăng bay theo phương ngang ở độ cao $h = 80\\text{ m}$ với tốc độ không đổi $v_0 = 50\\text{ m/s}$ thả một kiện hàng cứu trợ xuống vùng bão lũ. Bỏ qua sức cản không khí, lấy $g = 10\\text{ m/s}^2$. Kiện hàng tiếp đất tại vị trí cách vị trí thả theo phương ngang bao nhiêu mét?",
+              answer: "200",
+              unit: "m",
+              explanation: "Thời gian rơi $t = \\sqrt{\\dfrac{2h}{g}} = \\sqrt{\\dfrac{2 \\cdot 80}{10}} = 4\\text{ s}$; tầm ném xa $L = v_0 \\cdot t = 50 \\cdot 4 = 200\\text{ m}$."
+            },
+            {
+              id: "vl10tx2-p3-2",
+              level: "Hiểu",
+              competency: "VD",
+              question: "Một ô tô chở tiêu khối lượng $m = 2000\\text{ kg}$ đang chạy với tốc độ $v_0 = 15\\text{ m/s}$ trên đường thẳng thì tài xế hãm phanh. Xe trượt chậm dần đều với lực hãm phanh có độ lớn không đổi $6000\\text{ N}$. Quãng đường xe trượt thêm được từ lúc hãm phanh đến khi dừng lại hẳn bằng bao nhiêu mét?",
+              answer: "37,5",
+              unit: "m",
+              explanation: "Gia tốc hãm $a = -\\dfrac{F_{\\text{h}}}{m} = -\\dfrac{6000}{2000} = -3\\text{ m/s}^2$; quãng đường đi thêm là $s = \\dfrac{0 - v_0^2}{2a} = \\dfrac{-15^2}{2 \\cdot (-3)} = 37{,}5\\text{ m}$."
+            },
+            {
+              id: "vl10tx2-p3-3",
+              level: "Vận dụng",
+              competency: "VD",
+              question: "Một kiện hàng hồ tiêu có khối lượng $m = 50\\text{ kg}$ đặt trên sàn kho nằm ngang. Người ta kéo kiện hàng bằng một lực nằm ngang $F = 150\\text{ N}$. Biết hệ số ma sát giữa kiện hàng và mặt sàn là $\\mu = 0{,}25$. Lấy $g = 10\\text{ m/s}^2$. Quãng đường kiện hàng dịch chuyển được sau $4\\text{ s}$ kể từ lúc bắt đầu kéo (từ trạng thái đứng yên) là bao nhiêu mét?",
+              answer: "4",
+              unit: "m",
+              explanation: "Lực ma sát $F_{\\text{ms}} = \\mu mg = 0{,}25 \\cdot 50 \\cdot 10 = 125\\text{ N}$; gia tốc $a = \\dfrac{F - F_{\\text{ms}}}{m} = \\dfrac{150 - 125}{50} = 0{,}5\\text{ m/s}^2$; quãng đường sau $4\\text{ s}$ là $s = \\dfrac{1}{2}at^2 = 0{,}5 \\cdot 0{,}5 \\cdot 4^2 = 4\\text{ m}$."
+            },
+            {
+              id: "vl10tx2-p3-4",
+              level: "Vận dụng",
+              competency: "VD",
+              question: "Một xe ô tô con khối lượng $m = 1200\\text{ kg}$ đang chạy trên đường nằm ngang với vận tốc $v_0 = 90\\text{ km/h}$ thì hãm phanh trượt lết trên đường để lại vệt phanh dài $s = 50\\text{ m}$ trước khi dừng lại. Lấy $g = 10\\text{ m/s}^2$. Độ lớn lực hãm tác dụng lên xe bằng bao nhiêu Newton?",
+              answer: "7500",
+              unit: "N",
+              explanation: "Đổi $v_0 = 90\\text{ km/h} = 25\\text{ m/s}$; gia tốc $a = \\dfrac{0 - v_0^2}{2s} = \\dfrac{-25^2}{2 \\cdot 50} = -6{,}25\\text{ m/s}^2$; độ lớn lực hãm $F_{\\text{h}} = m|a| = 1200 \\cdot 6{,}25 = 7500\\text{ N}$."
+            }
+          ],
+          part4: []
+        }
+      ];
+    }
+
     function createDefaultExamBank() {
       return [
+        ...getUploadedVl10TxExams(),
   {
     "id": "eb-vl10-ghk1-01",
     "subject": "vatli",
@@ -7282,6 +7857,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
               this.onDataChange?.("curriculum");
             } else if (type === "exam_bank" && Array.isArray(items) && items.length) {
               AppState.examBank = hydrateExamBankV2(items);
+              this.ensureUploadedVl10TxExamsSeeded(true);
               this.writeLocal(LS_KEYS.EXAM_BANK, AppState.examBank);
               this.onDataChange?.("exam_bank");
             } else if (type === "scores" && Array.isArray(items)) {
@@ -7310,6 +7886,27 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         });
       },
 
+      ensureUploadedVl10TxExamsSeeded(syncToCloud = false) {
+        const flagKey = syncToCloud ? "vlcn_tqt_cloud_seeded_vl10_tx_mt_v1" : "vlcn_tqt_seeded_vl10_tx_mt_v1";
+        try {
+          if (localStorage.getItem(flagKey) === "1") return;
+        } catch {}
+        const uploaded = typeof getUploadedVl10TxExams === "function" ? getUploadedVl10TxExams() : [];
+        if (!uploaded.length) return;
+        const existingIds = new Set((AppState.examBank || []).map(e => e && e.id));
+        const missing = uploaded.filter(ex => !existingIds.has(ex.id));
+        if (missing.length) {
+          AppState.examBank = [...missing, ...(AppState.examBank || [])];
+          this.writeLocal(LS_KEYS.EXAM_BANK, AppState.examBank);
+          if (syncToCloud) {
+            missing.forEach((ex) => {
+              this._syncCloud((fb) => fb.upsertExamInBank(ex), "seedUploadedVl10TxExams");
+            });
+          }
+        }
+        try { localStorage.setItem(flagKey, "1"); } catch {}
+      },
+
       init(onDataChange) {
         this.onDataChange = onDataChange;
         if (!localStorage.getItem(LS_KEYS.STUDENTS)) {
@@ -7335,6 +7932,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         AppState.students = normalizeStudentList(this.readLocal(LS_KEYS.STUDENTS, createDefaultStudents()));
         AppState.curriculum = hydrateCurriculum764(this.readLocal(LS_KEYS.CURRICULUM, createDefaultCurriculum()));
         AppState.examBank = hydrateExamBankV2(this.readLocal(LS_KEYS.EXAM_BANK, createDefaultExamBank()));
+        this.ensureUploadedVl10TxExamsSeeded(false);
         AppState.scores = this.readLocal(LS_KEYS.SCORES, []);
         AppState.examResults = this.readLocal(LS_KEYS.EXAM_RESULTS, []);
         AppState.activityLogs = this.readLocal(LS_KEYS.ACTIVITY_LOG, []);
@@ -7763,6 +8361,187 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+    }
+
+    /* ---------- BỘ HIỂN THỊ CÔNG THỨC CHUẨN MATHTYPE (KaTeX + DỰ PHÒNG NGOẠI TUYẾN) ---------- */
+    function readLatexGroup(src, startIdx) {
+      let i = startIdx;
+      while (i < src.length && src[i] === " ") i++;
+      if (i >= src.length) return { content: "", next: i };
+      if (src[i] === "{") {
+        let depth = 1;
+        let j = i + 1;
+        while (j < src.length && depth > 0) {
+          if (src[j] === "\\") { j += 2; continue; }
+          if (src[j] === "{") depth++;
+          else if (src[j] === "}") depth--;
+          j++;
+        }
+        return { content: src.slice(i + 1, j - 1), next: j };
+      }
+      if (src[i] === "\\") {
+        const m = src.slice(i).match(/^\\[a-zA-Z]+|^\\./);
+        const tok = m ? m[0] : src[i];
+        return { content: tok, next: i + tok.length };
+      }
+      return { content: src[i], next: i + 1 };
+    }
+
+    function latexToFallbackHtml(rawLatex) {
+      let s = String(rawLatex || "").trim();
+      if (!s) return "";
+
+      const renderInner = (expr) => {
+        let out = "";
+        let i = 0;
+        const symMap = {
+          "\\Delta": "Δ", "\\delta": "δ", "\\mu": "μ", "\\pi": "π", "\\omega": "ω",
+          "\\Omega": "Ω", "\\lambda": "λ", "\\alpha": "α", "\\beta": "β", "\\gamma": "γ",
+          "\\varphi": "φ", "\\phi": "φ", "\\theta": "θ", "\\rho": "ρ", "\\sigma": "σ",
+          "\\cdot": "·", "\\times": "×", "\\div": "÷", "\\pm": "±", "\\mp": "∓",
+          "\\le": "≤", "\\leq": "≤", "\\ge": "≥", "\\geq": "≥", "\\ne": "≠", "\\neq": "≠",
+          "\\approx": "≈", "\\to": "→", "\\rightarrow": "→", "\\Rightarrow": "⇒",
+          "\\circ": "°", "\\infty": "∞", "\\%": "%", "\\,": "&thinsp;", "\\;": " ", "\\ ": " ",
+          "\\left": "", "\\right": "", "\\tan": "tan", "\\sin": "sin", "\\cos": "cos", "\\cot": "cot",
+          "\\log": "log", "\\ln": "ln"
+        };
+        while (i < expr.length) {
+          const ch = expr[i];
+          if (ch === "\\") {
+            const cmdMatch = expr.slice(i).match(/^\\[a-zA-Z]+|^\\[^a-zA-Z]/);
+            const cmd = cmdMatch ? cmdMatch[0] : "\\";
+            i += cmd.length;
+            if (cmd === "\\frac" || cmd === "\\dfrac" || cmd === "\\tfrac") {
+              const g1 = readLatexGroup(expr, i);
+              const g2 = readLatexGroup(expr, g1.next);
+              i = g2.next;
+              out += `<span class="mt-frac"><span class="mt-frac-num">${renderInner(g1.content)}</span><span class="mt-frac-den">${renderInner(g2.content)}</span></span>`;
+            } else if (cmd === "\\sqrt") {
+              let degHtml = "";
+              while (i < expr.length && expr[i] === " ") i++;
+              if (expr[i] === "[") {
+                const close = expr.indexOf("]", i);
+                if (close > i) {
+                  degHtml = `<sup style="font-size:0.65em;margin-right:-0.15em">${renderInner(expr.slice(i + 1, close))}</sup>`;
+                  i = close + 1;
+                }
+              }
+              const g = readLatexGroup(expr, i);
+              i = g.next;
+              out += `${degHtml}<span class="mt-sqrt"><span class="mt-sqrt-sym">√</span><span class="mt-sqrt-body">${renderInner(g.content)}</span></span>`;
+            } else if (cmd === "\\vec") {
+              const g = readLatexGroup(expr, i);
+              i = g.next;
+              out += `<span class="mt-vec">${renderInner(g.content)}</span>`;
+            } else if (cmd === "\\overline" || cmd === "\\bar") {
+              const g = readLatexGroup(expr, i);
+              i = g.next;
+              out += `<span class="mt-over">${renderInner(g.content)}</span>`;
+            } else if (cmd === "\\text" || cmd === "\\mathrm" || cmd === "\\operatorname") {
+              const g = readLatexGroup(expr, i);
+              i = g.next;
+              out += `<span style="font-style:normal">${escapeHTML(g.content)}</span>`;
+            } else if (Object.prototype.hasOwnProperty.call(symMap, cmd)) {
+              const mapped = symMap[cmd];
+              if (/^[a-z]+$/i.test(mapped)) {
+                out += `<span style="font-style:normal">${mapped}</span>`;
+              } else {
+                out += mapped;
+              }
+            } else {
+              out += escapeHTML(cmd.slice(1));
+            }
+          } else if (ch === "^") {
+            const g = readLatexGroup(expr, i + 1);
+            i = g.next;
+            if (g.content.trim() === "\\circ") out += "°";
+            else out += `<sup>${renderInner(g.content)}</sup>`;
+          } else if (ch === "_") {
+            const g = readLatexGroup(expr, i + 1);
+            i = g.next;
+            out += `<sub>${renderInner(g.content)}</sub>`;
+          } else if (ch === "{") {
+            const g = readLatexGroup(expr, i);
+            i = g.next;
+            out += renderInner(g.content);
+          } else if (ch === "}") {
+            i++;
+          } else if (/[a-zA-Z]/.test(ch)) {
+            out += `<i>${escapeHTML(ch)}</i>`;
+            i++;
+          } else if (ch === "-") {
+            out += "−";
+            i++;
+          } else {
+            out += escapeHTML(ch);
+            i++;
+          }
+        }
+        return out;
+      };
+
+      return `<span class="mt-inline">${renderInner(s)}</span>`;
+    }
+
+    function renderMathStringToHtml(rawText) {
+      const escaped = escapeHTML(rawText);
+      if (!escaped || (!escaped.includes("$") && !escaped.includes("\\("))) return escaped;
+      return escaped.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (full, disp, inl) => {
+        const expr = (disp !== undefined ? disp : inl)
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&quot;/g, '"')
+          .replace(/&#039;/g, "'");
+        if (window.katex && typeof window.katex.renderToString === "function") {
+          try {
+            return window.katex.renderToString(expr, { displayMode: disp !== undefined, throwOnError: false });
+          } catch {}
+        }
+        return latexToFallbackHtml(expr);
+      });
+    }
+
+    function typesetMathIn(container) {
+      if (!container) return;
+      if (typeof window.renderMathInElement === "function") {
+        try {
+          window.renderMathInElement(container, {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "$", right: "$", display: false },
+              { left: "\\(", right: "\\)", display: false },
+              { left: "\\[", right: "\\]", display: true }
+            ],
+            throwOnError: false,
+            ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code", "input", "select", "option"]
+          });
+          return;
+        } catch {}
+      }
+      // Dự phòng ngoại tuyến khi CDN KaTeX bị chặn hoặc chưa tải xong
+      const skipTags = new Set(["SCRIPT", "NOSCRIPT", "STYLE", "TEXTAREA", "PRE", "CODE", "INPUT", "SELECT", "OPTION"]);
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+      const nodes = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        const p = n.parentElement;
+        if (!p || skipTags.has(p.tagName) || p.closest(".katex, .mt-inline")) continue;
+        if (n.nodeValue && n.nodeValue.includes("$")) nodes.push(n);
+      }
+      nodes.forEach((textNode) => {
+        const raw = textNode.nodeValue || "";
+        if (!/\$[^$\n]+\$/.test(raw)) return;
+        const span = document.createElement("span");
+        span.innerHTML = renderMathStringToHtml(raw);
+        textNode.parentNode?.replaceChild(span, textNode);
+      });
+    }
+
+    function renderMathPreviewLine(text) {
+      const s = String(text || "");
+      if (!s.includes("$")) return "";
+      return `<div class="mt-1 px-2.5 py-1 rounded-lg bg-sky-50/70 border border-sky-200/80 text-xs text-slate-800 leading-relaxed"><span class="text-[10px] font-extrabold uppercase text-sky-700 mr-1.5">MathType:</span>${renderMathStringToHtml(s)}</div>`;
     }
 
     /* ---------- HỖ TRỢ CẬP NHẬT & HIỂN THỊ HÌNH ẢNH TRONG NHẬP LIỆU ---------- */
@@ -11368,6 +12147,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         </div>` : "";
 
       container.innerHTML = `<div class="exam-mobile-surface space-y-4 sm:space-y-6">${resultBanner}${examIntroHtml}${part1Html}${part2Html}${part3Html}${part4Html}${bottomSubmit}</div>`;
+      typesetMathIn(container);
     }
 
     /* =========================================================================
@@ -12703,6 +13483,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         </div>
         ${essayHtml}`;
 
+      typesetMathIn(document.getElementById("scoreDetailBody"));
       const modal = document.getElementById("scoreDetailModal");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
@@ -13674,20 +14455,145 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       });
     }
 
+    function ommlNodeToLatex(node) {
+      if (!node || node.nodeType !== 1) return "";
+      const tag = node.localName || node.nodeName.split(":").pop();
+      const children = Array.from(node.childNodes).filter(n => n.nodeType === 1);
+      const findChild = (name) => children.find(c => (c.localName || c.nodeName.split(":").pop()) === name);
+      const findAll = (name) => children.filter(c => (c.localName || c.nodeName.split(":").pop()) === name);
+
+      if (["oMath", "oMathPara", "e", "num", "den", "sub", "sup", "deg", "lim", "fName"].includes(tag)) {
+        return children.map(ommlNodeToLatex).join("");
+      }
+      if (tag === "r") {
+        let txt = "";
+        node.querySelectorAll("*").forEach(el => {
+          const ln = el.localName || el.nodeName.split(":").pop();
+          if (ln === "t" && el.textContent) txt += el.textContent;
+        });
+        const repl = {
+          "⋅": "\\cdot ", "×": "\\times ", "÷": "\\div ", "±": "\\pm ",
+          "≤": "\\le ", "≥": "\\ge ", "≠": "\\ne ", "≈": "\\approx ",
+          "→": "\\to ", "⇒": "\\Rightarrow ", "°": "^\\circ", "∘": "\\circ",
+          "Δ": "\\Delta ", "δ": "\\delta ", "μ": "\\mu ", "π": "\\pi ",
+          "ω": "\\omega ", "λ": "\\lambda ", "α": "\\alpha ", "β": "\\beta ",
+          "γ": "\\gamma ", "φ": "\\varphi ", "Ω": "\\Omega ", "−": "-",
+          "–": "-", "∞": "\\infty ", "′": "'", "%": "\\%"
+        };
+        let out = "";
+        for (const ch of txt) out += (repl[ch] !== undefined ? repl[ch] : ch);
+        return out;
+      }
+      if (tag === "f") {
+        const n = ommlNodeToLatex(findChild("num")).trim();
+        const d = ommlNodeToLatex(findChild("den")).trim();
+        return `\\frac{${n}}{${d}}`;
+      }
+      if (tag === "rad") {
+        const deg = ommlNodeToLatex(findChild("deg")).trim();
+        const e = ommlNodeToLatex(findChild("e")).trim();
+        return deg ? `\\sqrt[${deg}]{${e}}` : `\\sqrt{${e}}`;
+      }
+      if (tag === "sSup") {
+        return `${ommlNodeToLatex(findChild("e")).trim()}^{${ommlNodeToLatex(findChild("sup")).trim()}}`;
+      }
+      if (tag === "sSub") {
+        return `${ommlNodeToLatex(findChild("e")).trim()}_{${ommlNodeToLatex(findChild("sub")).trim()}}`;
+      }
+      if (tag === "sSubSup") {
+        return `${ommlNodeToLatex(findChild("e")).trim()}_{${ommlNodeToLatex(findChild("sub")).trim()}}^{${ommlNodeToLatex(findChild("sup")).trim()}}`;
+      }
+      if (tag === "d") {
+        const dpr = findChild("dPr");
+        let beg = "(", end = ")";
+        if (dpr) {
+          const bc = Array.from(dpr.childNodes).find(c => (c.localName || "") === "begChr");
+          const ec = Array.from(dpr.childNodes).find(c => (c.localName || "") === "endChr");
+          if (bc) beg = bc.getAttribute("m:val") || bc.getAttribute("val") || "(";
+          if (ec) end = ec.getAttribute("m:val") || ec.getAttribute("val") || ")";
+        }
+        const inner = findAll("e").map(c => ommlNodeToLatex(c).trim()).join(", ");
+        return `\\left${beg}${inner}\\right${end}`;
+      }
+      if (tag === "acc") {
+        const apr = findChild("accPr");
+        const chEl = apr ? Array.from(apr.childNodes).find(c => (c.localName || "") === "chr") : null;
+        const ch = chEl ? (chEl.getAttribute("m:val") || chEl.getAttribute("val") || "") : "";
+        const inner = ommlNodeToLatex(findChild("e")).trim();
+        if (["⃗", "\u20d7", "→"].includes(ch)) return `\\vec{${inner}}`;
+        if (["¯", "\u0304", "‾"].includes(ch)) return `\\overline{${inner}}`;
+        return `\\hat{${inner}}`;
+      }
+      if (tag === "bar") {
+        return `\\overline{${ommlNodeToLatex(findChild("e")).trim()}}`;
+      }
+      if (tag === "func") {
+        const fn = ommlNodeToLatex(findChild("fName")).trim();
+        const e = ommlNodeToLatex(findChild("e")).trim();
+        return /^(sin|cos|tan|cot|log|ln)$/.test(fn) ? `\\${fn}\\,${e}` : `${fn}(${e})`;
+      }
+      if (/Pr$/.test(tag)) return "";
+      return children.map(ommlNodeToLatex).join("");
+    }
+
+    async function extractOmmlLatexFromDocx(arrayBuffer) {
+      if (typeof JSZip === "undefined") return null;
+      try {
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        const docXmlFile = zip.file("word/document.xml");
+        if (!docXmlFile) return null;
+        const xmlStr = await docXmlFile.async("string");
+        if (!xmlStr.includes(":oMath")) return null;
+        const xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
+        const paras = Array.from(xmlDoc.getElementsByTagName("*")).filter(el => (el.localName || "") === "p");
+        const lines = [];
+        for (const p of paras) {
+          let line = "";
+          for (const child of Array.from(p.childNodes)) {
+            if (child.nodeType !== 1) continue;
+            const ctag = child.localName || child.nodeName.split(":").pop();
+            if (ctag === "r") {
+              for (const sub of Array.from(child.childNodes)) {
+                if (sub.nodeType !== 1) continue;
+                const stag = sub.localName || sub.nodeName.split(":").pop();
+                if (stag === "t" && sub.textContent) line += sub.textContent;
+                else if (stag === "tab") line += "\t";
+                else if (stag === "br") line += "\n";
+              }
+            } else if (ctag === "oMath" || ctag === "oMathPara") {
+              const lx = ommlNodeToLatex(child).trim()
+                .replace(/\btan\s*([0-9])/g, "\\tan $1")
+                .replace(/\bsin\s*([0-9])/g, "\\sin $1")
+                .replace(/\bcos\s*([0-9])/g, "\\cos $1")
+                .replace(/(\d),(\d)/g, "$1{,}$2");
+              if (lx) line += `$${lx}$`;
+            }
+          }
+          const cleaned = line.replace(/\u00A0/g, " ").trim();
+          if (cleaned) lines.push(cleaned);
+        }
+        return lines.length ? lines.join("\n") : null;
+      } catch (err) {
+        console.warn("OMML extract fallback:", err);
+        return null;
+      }
+    }
+
     async function extractTextFromDocx(arrayBuffer) {
       if (typeof mammoth === "undefined") {
         throw new Error("Không tải được thư viện mammoth.browser.min.js. Vui lòng kiểm tra kết nối mạng.");
       }
-      const [rawRes, htmlRes] = await Promise.all([
+      const [ommlText, rawRes, htmlRes] = await Promise.all([
+        extractOmmlLatexFromDocx(arrayBuffer),
         mammoth.extractRawText({ arrayBuffer }),
         mammoth.convertToHtml({ arrayBuffer }).catch(() => ({ value: "" }))
       ]);
-      const rawText = rawRes.value || "";
+      const rawText = ommlText || rawRes.value || "";
       const html = htmlRes.value || "";
       const images = {};
       let imageCount = 0;
 
-      if (html && html.includes("<img")) {
+      if (html && html.includes("<img") && !ommlText) {
         try {
           const doc = new DOMParser().parseFromString(html, "text/html");
           const richLines = [];
@@ -16052,11 +16958,15 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                   </div>
                   <input type="text" value="${escapeHTML(q.question)}" oninput="AppState.ebCmsDraftExam.part1[${idx}].question = this.value"
                     class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold" placeholder="Nội dung câu hỏi..." />
+                  ${renderMathPreviewLine(q.question)}
                   ${renderCmsImageField("exam_bank", "part1", idx, q.image, q.imageCaption, "Hình ảnh câu hỏi")}
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     ${["A", "B", "C", "D"].map((lt, oi) => `
-                      <input type="text" value="${escapeHTML((q.options || [])[oi] || '')}" oninput="AppState.ebCmsDraftExam.part1[${idx}].options[${oi}] = this.value"
-                        placeholder="Đáp án ${lt}" class="px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />`).join("")}
+                      <div>
+                        <input type="text" value="${escapeHTML((q.options || [])[oi] || '')}" oninput="AppState.ebCmsDraftExam.part1[${idx}].options[${oi}] = this.value"
+                          placeholder="Đáp án ${lt}" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />
+                        ${renderMathPreviewLine((q.options || [])[oi] || '')}
+                      </div>`).join("")}
                   </div>
                   <div class="flex items-center gap-2">
                     <select onchange="AppState.ebCmsDraftExam.part1[${idx}].answer = Number(this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white font-bold">
@@ -16065,6 +16975,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                     <input type="text" value="${escapeHTML(q.explanation || '')}" oninput="AppState.ebCmsDraftExam.part1[${idx}].explanation = this.value"
                       placeholder="Giải thích..." class="flex-1 px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />
                   </div>
+                  ${renderMathPreviewLine(q.explanation || '')}
                 </div>`;
               }).join("")}
             </div>
@@ -16090,20 +17001,24 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                   </div>
                   <textarea id="ebP2CtxTa_${idx}" rows="2" oninput="AppState.ebCmsDraftExam.part2[${idx}].context = this.value"
                     class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" placeholder="Đoạn ngữ liệu / Bảng số liệu...">${escapeHTML(q.context)}</textarea>
+                  ${renderMathPreviewLine(q.context)}
                   ${renderCmsImageField("exam_bank", "part2", idx, q.image, q.imageCaption, "Hình ảnh ngữ liệu / Đồ thị")}
                   ${(q.statements || []).map((st, si) => {
                     const stMeta = getItemMeta764(st, "part2");
                     return `
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="text-xs font-bold text-teal-800 w-5">${["a", "b", "c", "d"][si]})</span>
-                      <input type="text" value="${escapeHTML(st.text)}" oninput="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].text = this.value"
-                        class="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />
-                      <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].level = this.value; renderEbCmsEditor();" class="px-1.5 py-1 rounded-lg border border-slate-300 text-[11px] bg-white font-semibold">${levelOpts(stMeta.level)}</select>
-                      <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].competency = this.value; renderEbCmsEditor();" class="px-1.5 py-1 rounded-lg border border-slate-300 text-[11px] bg-white font-semibold">${[["NT","NT"],["TH","TH"],["VD","VD"]].map(([k,l]) => `<option value="${k}" ${stMeta.competency===k?'selected':''}>${l}</option>`).join("")}</select>
-                      <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].answer = (this.value === 'true')" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white font-bold">
-                        <option value="true" ${st.answer ? 'selected' : ''}>Đúng</option>
-                        <option value="false" ${!st.answer ? 'selected' : ''}>Sai</option>
-                      </select>
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs font-bold text-teal-800 w-5">${["a", "b", "c", "d"][si]})</span>
+                        <input type="text" value="${escapeHTML(st.text)}" oninput="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].text = this.value"
+                          class="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />
+                        <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].level = this.value; renderEbCmsEditor();" class="px-1.5 py-1 rounded-lg border border-slate-300 text-[11px] bg-white font-semibold">${levelOpts(stMeta.level)}</select>
+                        <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].competency = this.value; renderEbCmsEditor();" class="px-1.5 py-1 rounded-lg border border-slate-300 text-[11px] bg-white font-semibold">${[["NT","NT"],["TH","TH"],["VD","VD"]].map(([k,l]) => `<option value="${k}" ${stMeta.competency===k?'selected':''}>${l}</option>`).join("")}</select>
+                        <select onchange="AppState.ebCmsDraftExam.part2[${idx}].statements[${si}].answer = (this.value === 'true')" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white font-bold">
+                          <option value="true" ${st.answer ? 'selected' : ''}>Đúng</option>
+                          <option value="false" ${!st.answer ? 'selected' : ''}>Sai</option>
+                        </select>
+                      </div>
+                      ${renderMathPreviewLine(st.text)}
                     </div>`;
                   }).join("")}
                 </div>`).join("")}
@@ -16132,6 +17047,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                   </div>
                   <input type="text" value="${escapeHTML(q.question)}" oninput="AppState.ebCmsDraftExam.part3[${idx}].question = this.value"
                     class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold" placeholder="Nội dung bài toán trả lời ngắn..." />
+                  ${renderMathPreviewLine(q.question)}
                   ${renderCmsImageField("exam_bank", "part3", idx, q.image, q.imageCaption, "Hình ảnh câu hỏi")}
                   <div class="flex flex-wrap items-center gap-2">
                     <input type="text" value="${escapeHTML(q.answer)}" oninput="AppState.ebCmsDraftExam.part3[${idx}].answer = this.value"
@@ -16141,6 +17057,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                     <input type="text" value="${escapeHTML(q.explanation || '')}" oninput="AppState.ebCmsDraftExam.part3[${idx}].explanation = this.value"
                       placeholder="Lời giải ngắn gọn..." class="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />
                   </div>
+                  ${renderMathPreviewLine(q.explanation || '')}
                 </div>`;
               }).join("")}
             </div>
@@ -16171,13 +17088,16 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                   </div>
                   <textarea rows="2" oninput="AppState.ebCmsDraftExam.part4[${idx}].question = this.value"
                     class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold" placeholder="Nhập nội dung đề bài Tự luận...">${escapeHTML(q.question || "")}</textarea>
+                  ${renderMathPreviewLine(q.question || "")}
                   ${renderCmsImageField("exam_bank", "part4", idx, q.image, q.imageCaption, "Hình ảnh câu Tự luận")}
                   <textarea rows="3" oninput="AppState.ebCmsDraftExam.part4[${idx}].guide = this.value"
                     class="w-full px-3 py-1.5 rounded-lg border border-indigo-200 text-xs bg-white" placeholder="Nhập Hướng dẫn chấm &amp; biểu điểm chi tiết...">${escapeHTML(q.guide || "")}</textarea>
+                  ${renderMathPreviewLine(q.guide || "")}
                 </div>`).join("")}
             </div>
           </div>` : ""}
         </div>`;
+      typesetMathIn(container);
     }
 
     /* =========================================================================

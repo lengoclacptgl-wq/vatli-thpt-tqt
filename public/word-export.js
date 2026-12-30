@@ -118,7 +118,171 @@
     });
   }
 
-  function makeRun(text, opts = {}) {
+  function readLatexGroupWord(src, startIdx) {
+    let i = startIdx;
+    while (i < src.length && src[i] === " ") i++;
+    if (i >= src.length) return { content: "", next: i };
+    if (src[i] === "{") {
+      let depth = 1;
+      let j = i + 1;
+      while (j < src.length && depth > 0) {
+        if (src[j] === "\\") { j += 2; continue; }
+        if (src[j] === "{") depth++;
+        else if (src[j] === "}") depth--;
+        j++;
+      }
+      return { content: src.slice(i + 1, j - 1), next: j };
+    }
+    if (src[i] === "\\") {
+      const m = src.slice(i).match(/^\\[a-zA-Z]+|^\\./);
+      const tok = m ? m[0] : src[i];
+      return { content: tok, next: i + tok.length };
+    }
+    return { content: src[i], next: i + 1 };
+  }
+
+  function latexToOmmlNodes(D, expr) {
+    const s = String(expr || "").trim();
+    if (!s) return [];
+    const symMap = {
+      "\\Delta": "Δ", "\\delta": "δ", "\\mu": "μ", "\\pi": "π", "\\omega": "ω",
+      "\\Omega": "Ω", "\\lambda": "λ", "\\alpha": "α", "\\beta": "β", "\\gamma": "γ",
+      "\\varphi": "φ", "\\phi": "φ", "\\theta": "θ", "\\rho": "ρ", "\\sigma": "σ",
+      "\\cdot": "·", "\\times": "×", "\\div": "÷", "\\pm": "±", "\\mp": "∓",
+      "\\le": "≤", "\\leq": "≤", "\\ge": "≥", "\\geq": "≥", "\\ne": "≠", "\\neq": "≠",
+      "\\approx": "≈", "\\to": "→", "\\rightarrow": "→", "\\Rightarrow": "⇒",
+      "\\circ": "°", "\\infty": "∞", "\\%": "%", "\\,": " ", "\\;": " ", "\\ ": " ",
+      "\\left": "", "\\right": "", "\\tan": "tan ", "\\sin": "sin ", "\\cos": "cos ",
+      "\\cot": "cot ", "\\log": "log ", "\\ln": "ln "
+    };
+
+    const nodes = [];
+    let textBuf = "";
+    const flushBuf = () => {
+      if (textBuf) {
+        nodes.push(new D.MathRun(textBuf));
+        textBuf = "";
+      }
+    };
+
+    const popLastAtom = () => {
+      if (textBuf.length > 0) {
+        const lastCh = textBuf.slice(-1);
+        textBuf = textBuf.slice(0, -1);
+        flushBuf();
+        return [new D.MathRun(lastCh)];
+      }
+      if (nodes.length > 0) return [nodes.pop()];
+      return [new D.MathRun("")];
+    };
+
+    let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === "\\") {
+        const m = s.slice(i).match(/^\\[a-zA-Z]+|^\\[^a-zA-Z]/);
+        const cmd = m ? m[0] : "\\";
+        i += cmd.length;
+        if (cmd === "\\frac" || cmd === "\\dfrac" || cmd === "\\tfrac") {
+          flushBuf();
+          const g1 = readLatexGroupWord(s, i);
+          const g2 = readLatexGroupWord(s, g1.next);
+          i = g2.next;
+          nodes.push(new D.MathFraction({
+            numerator: latexToOmmlNodes(D, g1.content),
+            denominator: latexToOmmlNodes(D, g2.content)
+          }));
+        } else if (cmd === "\\sqrt") {
+          flushBuf();
+          let degNodes = null;
+          while (i < s.length && s[i] === " ") i++;
+          if (s[i] === "[") {
+            const close = s.indexOf("]", i);
+            if (close > i) {
+              degNodes = latexToOmmlNodes(D, s.slice(i + 1, close));
+              i = close + 1;
+            }
+          }
+          const g = readLatexGroupWord(s, i);
+          i = g.next;
+          const radOpts = { children: latexToOmmlNodes(D, g.content) };
+          if (degNodes && degNodes.length) radOpts.degree = degNodes;
+          nodes.push(new D.MathRadical(radOpts));
+        } else if (cmd === "\\vec") {
+          flushBuf();
+          const g = readLatexGroupWord(s, i);
+          i = g.next;
+          nodes.push(new D.MathRun(g.content.trim() + "\u20D7"));
+        } else if (cmd === "\\overline" || cmd === "\\bar") {
+          flushBuf();
+          const g = readLatexGroupWord(s, i);
+          i = g.next;
+          nodes.push(new D.MathRun(g.content.trim() + "\u0304"));
+        } else if (cmd === "\\text" || cmd === "\\mathrm" || cmd === "\\operatorname") {
+          const g = readLatexGroupWord(s, i);
+          i = g.next;
+          textBuf += g.content;
+        } else if (Object.prototype.hasOwnProperty.call(symMap, cmd)) {
+          textBuf += symMap[cmd];
+        } else {
+          textBuf += cmd.slice(1);
+        }
+      } else if (ch === "_" || ch === "^") {
+        const base = popLastAtom();
+        let subContent = null;
+        let supContent = null;
+        while (i < s.length && (s[i] === "_" || s[i] === "^")) {
+          const op = s[i];
+          const g = readLatexGroupWord(s, i + 1);
+          i = g.next;
+          if (op === "_") subContent = g.content;
+          else supContent = g.content;
+        }
+        if (supContent !== null && supContent.trim() === "\\circ" && subContent === null) {
+          nodes.push(...base, new D.MathRun("°"));
+        } else if (subContent !== null && supContent !== null && D.MathSubSuperScript) {
+          nodes.push(new D.MathSubSuperScript({
+            children: base,
+            subScript: latexToOmmlNodes(D, subContent),
+            superScript: latexToOmmlNodes(D, supContent)
+          }));
+        } else if (supContent !== null && D.MathSuperScript) {
+          nodes.push(new D.MathSuperScript({
+            children: base,
+            superScript: latexToOmmlNodes(D, supContent)
+          }));
+        } else if (subContent !== null && D.MathSubScript) {
+          nodes.push(new D.MathSubScript({
+            children: base,
+            subScript: latexToOmmlNodes(D, subContent)
+          }));
+        } else {
+          nodes.push(...base);
+        }
+      } else if (ch === "{") {
+        const g = readLatexGroupWord(s, i);
+        i = g.next;
+        if (g.content === ",") {
+          textBuf += ",";
+        } else {
+          flushBuf();
+          nodes.push(...latexToOmmlNodes(D, g.content));
+        }
+      } else if (ch === "}") {
+        i++;
+      } else if (ch === "-") {
+        textBuf += "−";
+        i++;
+      } else {
+        textBuf += ch;
+        i++;
+      }
+    }
+    flushBuf();
+    return nodes.length ? nodes : [new D.MathRun(s)];
+  }
+
+  function makePlainRun(text, opts = {}) {
     const D = global.docx;
     return new D.TextRun({
       text: String(text ?? ""),
@@ -131,11 +295,50 @@
     });
   }
 
+  function makeRunsOrMath(text, opts = {}) {
+    const D = global.docx;
+    const raw = String(text ?? "");
+    if (!raw.includes("$") || !D || !D.Math) {
+      return [makePlainRun(raw, opts)];
+    }
+    const parts = [];
+    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+    let lastIdx = 0;
+    let m;
+    while ((m = regex.exec(raw)) !== null) {
+      if (m.index > lastIdx) {
+        parts.push(makePlainRun(raw.slice(lastIdx, m.index), opts));
+      }
+      const expr = m[1] !== undefined ? m[1] : m[2];
+      try {
+        const ommlNodes = latexToOmmlNodes(D, expr);
+        if (ommlNodes.length) {
+          parts.push(new D.Math({ children: ommlNodes }));
+        }
+      } catch {
+        parts.push(makePlainRun(expr, opts));
+      }
+      lastIdx = regex.lastIndex;
+    }
+    if (lastIdx < raw.length) {
+      parts.push(makePlainRun(raw.slice(lastIdx), opts));
+    }
+    return parts.length ? parts : [makePlainRun(raw, opts)];
+  }
+
+  function makeRun(text, opts = {}) {
+    const raw = String(text ?? "");
+    if (raw.includes("$")) {
+      return makeRunsOrMath(raw, opts);
+    }
+    return makePlainRun(raw, opts);
+  }
+
   function makePara(runsOrText, opts = {}) {
     const D = global.docx;
     const children = Array.isArray(runsOrText)
-      ? runsOrText
-      : [makeRun(runsOrText, opts)];
+      ? runsOrText.flat().filter(Boolean)
+      : makeRunsOrMath(runsOrText, opts);
     return new D.Paragraph({
       children,
       alignment: opts.alignment || D.AlignmentType.LEFT,
