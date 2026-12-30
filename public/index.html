@@ -8294,6 +8294,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       ebCmsExamId: null,
       ebCmsDraftExam: null,
       ebCmsAntiCheatOpen: false,
+      ebCmsScoringOpen: false,
       teacherDefaultAntiCheat: null,
       teacherDefaultAntiCheatSaved: false,
       ebCmsImportNotice: null,
@@ -9071,6 +9072,75 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       return 0;
     }
 
+    function getExamScoringConfig(exam) {
+      const raw = (exam && typeof exam.scoringConfig === "object" && exam.scoringConfig) ? exam.scoringConfig : null;
+      const flags = getAllowedExamParts(exam?.subject, exam?.grade);
+      const hasPart4Items = flags.hasPart4 && Array.isArray(exam?.part4) && exam.part4.length > 0;
+      const clampPt = (val, fallback) => {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n < 0) return fallback;
+        return Number(Math.min(10, Math.max(0, n)).toFixed(4));
+      };
+      const defaultAutoScale = hasPart4Items ? false : (raw ? Boolean(raw.autoScaleTo10) : true);
+      return {
+        part1PerQuestion: clampPt(raw?.part1PerQuestion, 0.25),
+        part2PerQuestion: clampPt(raw?.part2PerQuestion, 1.0),
+        part2Mode: raw?.part2Mode === "equal" ? "equal" : "progressive",
+        part3PerQuestion: clampPt(raw?.part3PerQuestion, 0.25),
+        autoScaleTo10: typeof raw?.autoScaleTo10 === "boolean" ? raw.autoScaleTo10 : defaultAutoScale
+      };
+    }
+
+    function calcPart2ScoreWithConfig(correctCount, scoringCfg, totalStatements = 4) {
+      const cfg = scoringCfg || { part2PerQuestion: 1.0, part2Mode: "progressive" };
+      const maxPerQ = Number(cfg.part2PerQuestion ?? 1.0);
+      if (maxPerQ <= 0 || correctCount <= 0) return 0;
+      if (cfg.part2Mode === "equal") {
+        const denom = Math.max(1, Number(totalStatements) || 4);
+        return Number(((maxPerQ * Math.min(correctCount, denom)) / denom).toFixed(4));
+      }
+      return Number((maxPerQ * calcPart2ProgressiveScore(correctCount)).toFixed(4));
+    }
+
+    function computeExamMaxScores(exam) {
+      const cfg = getExamScoringConfig(exam);
+      const flags = getAllowedExamParts(exam?.subject, exam?.grade);
+      const p1Count = (exam?.part1 || []).length;
+      const p2Count = (exam?.part2 || []).length;
+      const p3Count = flags.hasPart3 ? (exam?.part3 || []).length : 0;
+      const p4List = flags.hasPart4 && Array.isArray(exam?.part4) ? exam.part4 : [];
+      const p4Count = p4List.length;
+
+      const p1Max = Number((p1Count * cfg.part1PerQuestion).toFixed(2));
+      const p2Max = Number((p2Count * cfg.part2PerQuestion).toFixed(2));
+      const p3Max = Number((p3Count * cfg.part3PerQuestion).toFixed(2));
+      const p4Max = Number(p4List.reduce((acc, q) => acc + Math.max(0, Number(q?.points ?? 1.5) || 0), 0).toFixed(2));
+      const objectiveMax = Number((p1Max + p2Max + p3Max).toFixed(2));
+      const grandMax = Number((objectiveMax + p4Max).toFixed(2));
+
+      return {
+        cfg,
+        hasPart3: flags.hasPart3,
+        hasPart4: flags.hasPart4,
+        p1Count, p2Count, p3Count, p4Count,
+        p1Max, p2Max, p3Max, p4Max,
+        objectiveMax,
+        grandMax
+      };
+    }
+
+    function formatPart2RuleShort(cfg) {
+      const maxQ = Number(cfg?.part2PerQuestion ?? 1.0);
+      if (cfg?.part2Mode === "equal") {
+        return `Chia đều ${fmtScore(maxQ / 4)}đ/ý (${fmtScore(maxQ)}đ/câu)`;
+      }
+      const p1 = fmtScore(maxQ * 0.1);
+      const p2 = fmtScore(maxQ * 0.25);
+      const p3 = fmtScore(maxQ * 0.5);
+      const p4 = fmtScore(maxQ);
+      return `Lũy tiến: ${p1} / ${p2} / ${p3} / ${p4}đ`;
+    }
+
     /* ---------- KHUNG PHÂN TÍCH & KIỂM CHUẨN QUYẾT ĐỊNH 764/QĐ-BGDĐT ---------- */
     const QD764_SPEC = {
       code: "764/QĐ-BGDĐT",
@@ -9137,13 +9207,14 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const p1 = exam?.part1 || [];
       const p2 = exam?.part2 || [];
       const p3 = exam?.part3 || [];
+      const scoreStats = computeExamMaxScores(exam);
 
       const levels = { "Biết": 0, "Hiểu": 0, "Vận dụng": 0 };
       const comps = { NT: 0, TH: 0, VD: 0 };
       const byPart = {
-        part1: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p1.length, maxPts: p1.length * 0.25 },
-        part2: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p2.length * 4, maxPts: p2.length * 1.0 },
-        part3: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p3.length, maxPts: p3.length * 0.25 }
+        part1: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p1.length, maxPts: scoreStats.p1Max },
+        part2: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p2.length * 4, maxPts: scoreStats.p2Max },
+        part3: { "Biết": 0, "Hiểu": 0, "Vận dụng": 0, total: p3.length, maxPts: scoreStats.p3Max }
       };
 
       p1.forEach(q => {
@@ -11667,10 +11738,13 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         }
       };
 
+      const scoreStats = computeExamMaxScores(exam);
+      const sCfg = scoreStats.cfg;
+
       (exam.part1 || []).forEach((q, idx) => {
         const ok = draft.p1[q.id] === q.answer;
         trackItem(q, "part1", ok);
-        if (ok) rawP1 += 0.25;
+        if (ok) rawP1 += sCfg.part1PerQuestion;
         else wrongQuestions.push({ id: q.id, label: `Câu ${idx + 1} (P.I) — ${String(q.question || "").slice(0, 42)}...` });
       });
 
@@ -11682,23 +11756,24 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           trackItem(s, "part2", ok);
           if (ok) rightSub++;
         });
-        rawP2 += calcPart2ProgressiveScore(rightSub);
+        rawP2 += calcPart2ScoreWithConfig(rightSub, sCfg, (q.statements || []).length);
         if (rightSub < (q.statements || []).length) {
           wrongQuestions.push({ id: q.id, label: `Câu ${idx + 1} (P.II) — ${exam.title.slice(0, 28)} (sai ${(q.statements||[]).length - rightSub}/${(q.statements||[]).length} ý)` });
         }
       });
 
-      const bankP3List = getAllowedExamParts(exam.subject, exam.grade).hasPart3 ? (exam.part3 || []) : [];
+      const bankP3List = scoreStats.hasPart3 ? (exam.part3 || []) : [];
       bankP3List.forEach((q, idx) => {
         const ok = isShortAnswerMatch(draft.p3[q.id], q.answer);
         trackItem(q, "part3", ok);
-        if (ok) rawP3 += 0.25;
+        if (ok) rawP3 += sCfg.part3PerQuestion;
         else wrongQuestions.push({ id: q.id, label: `Câu ${idx + 1} (P.III) — ${String(q.question || "").slice(0, 42)}...` });
       });
 
-      const maxRawScore = ((exam.part1 || []).length * 0.25) + ((exam.part2 || []).length * 1.0) + (bankP3List.length * 0.25);
+      const hasEssayQuestions = scoreStats.hasPart4 && scoreStats.p4Count > 0;
+      const maxRawScore = scoreStats.objectiveMax;
       const rawTotal = rawP1 + rawP2 + rawP3;
-      const isScaled = maxRawScore > 0 && Math.abs(maxRawScore - 10) > 0.01;
+      const isScaled = !hasEssayQuestions && Boolean(sCfg.autoScaleTo10) && maxRawScore > 0 && Math.abs(maxRawScore - 10) > 0.01;
       const scale = isScaled ? (10 / maxRawScore) : 1;
 
       const finalP1 = Number((rawP1 * scale).toFixed(2));
@@ -11735,10 +11810,16 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         p1: finalP1,
         p2: finalP2,
         p3: finalP3,
+        p1Max: Number((scoreStats.p1Max * scale).toFixed(2)),
+        p2Max: Number((scoreStats.p2Max * scale).toFixed(2)),
+        p3Max: Number((scoreStats.p3Max * scale).toFixed(2)),
+        p4Max: scoreStats.p4Max,
+        objectiveTotal: finalTotal,
         total: finalTotal,
         rawTotal: Number(rawTotal.toFixed(2)),
         maxRawScore: Number(maxRawScore.toFixed(2)),
         isScaled,
+        scoringConfig: sCfg,
         durationSec,
         autoSubmitted: Boolean(isAutoTimeout || proctorForceMeta),
         wrongQuestions,
@@ -11806,31 +11887,36 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
             </div>
             ${renderBioFigureHtml(exam.image, exam.imageCaption)}
 
-            <!-- Cấu trúc QĐ 764 của đề -->
+            <!-- Cấu trúc & Thang điểm từng phần của đề -->
+            ${(() => {
+              const sc = computeExamMaxScores(exam);
+              const cfg = sc.cfg;
+              return `
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
                 <div class="text-xs font-bold text-emerald-800">Phần I — Trắc nghiệm nhiều lựa chọn</div>
-                <div class="text-lg font-extrabold text-emerald-900 mt-1">${m764.p1Count} câu hỏi</div>
-                <div class="text-xs text-slate-600">0,25 điểm / câu đúng</div>
+                <div class="text-lg font-extrabold text-emerald-900 mt-1">${sc.p1Count} câu hỏi <span class="text-xs font-mono text-emerald-700">(${fmtScore(sc.p1Max)}đ)</span></div>
+                <div class="text-xs text-slate-600">${fmtScore(cfg.part1PerQuestion)} điểm / câu đúng</div>
               </div>
               <div class="p-4 rounded-xl bg-teal-50/70 border border-teal-200">
                 <div class="text-xs font-bold text-teal-800">Phần II — Trắc nghiệm Đúng / Sai</div>
-                <div class="text-lg font-extrabold text-teal-900 mt-1">${m764.p2Count} câu (${m764.p2StmtCount} ý)</div>
-                <div class="text-xs text-slate-600">Chấm lũy tiến: 0,1 / 0,25 / 0,5 / 1,0đ</div>
+                <div class="text-lg font-extrabold text-teal-900 mt-1">${sc.p2Count} câu (${m764.p2StmtCount} ý) <span class="text-xs font-mono text-teal-700">(${fmtScore(sc.p2Max)}đ)</span></div>
+                <div class="text-xs text-slate-600">${escapeHTML(formatPart2RuleShort(cfg))}</div>
               </div>
-              ${getAllowedExamParts(exam.subject, exam.grade).hasPart3 ? `
+              ${sc.hasPart3 ? `
               <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
                 <div class="text-xs font-bold text-amber-800">Phần III — Trả lời ngắn</div>
-                <div class="text-lg font-extrabold text-amber-900 mt-1">${m764.p3Count} câu hỏi</div>
-                <div class="text-xs text-slate-600">0,25 điểm / câu đúng (tự quy đổi thang 10)</div>
+                <div class="text-lg font-extrabold text-amber-900 mt-1">${sc.p3Count} câu hỏi <span class="text-xs font-mono text-amber-700">(${fmtScore(sc.p3Max)}đ)</span></div>
+                <div class="text-xs text-slate-600">${fmtScore(cfg.part3PerQuestion)} điểm / câu đúng${cfg.autoScaleTo10 && sc.p4Count === 0 && Math.abs(sc.objectiveMax - 10) > 0.01 ? " (tự quy đổi thang 10)" : ""}</div>
               </div>` : ""}
-              ${getAllowedExamParts(exam.subject, exam.grade).hasPart4 ? `
+              ${sc.hasPart4 && sc.p4Count > 0 ? `
               <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                <div class="text-xs font-bold text-indigo-800">${getAllowedExamParts(exam.subject, exam.grade).hasPart3 ? "Phần IV" : "Phần III"} — Tự luận (CV 7991)</div>
-                <div class="text-lg font-extrabold text-indigo-900 mt-1">${(exam.part4 || []).length} câu hỏi</div>
-                <div class="text-xs text-slate-600">Có hướng dẫn chấm chi tiết sau khi nộp bài</div>
+                <div class="text-xs font-bold text-indigo-800">${sc.hasPart3 ? "Phần IV" : "Phần III"} — Tự luận (CV 7991)</div>
+                <div class="text-lg font-extrabold text-indigo-900 mt-1">${sc.p4Count} câu hỏi <span class="text-xs font-mono text-indigo-700">(${fmtScore(sc.p4Max)}đ)</span></div>
+                <div class="text-xs text-slate-600">Giáo viên chấm trực tiếp &amp; cộng vào tổng điểm</div>
               </div>` : ""}
-            </div>
+            </div>`;
+            })()}
 
             ${(() => {
               const introAc = window.ExamProctor?.normalizeAntiCheatConfig
@@ -11886,6 +11972,8 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       syncMobileExamFocusMode();
       const submitted = draft.submittedResult;
       const ebFlags = getAllowedExamParts(exam.subject, exam.grade);
+      const examScoreStats = computeExamMaxScores(exam);
+      const examScoreCfg = examScoreStats.cfg;
       const activeAcCfg = window.ExamProctor?.normalizeAntiCheatConfig
         ? window.ExamProctor.normalizeAntiCheatConfig(draft.antiCheatConfig || exam.antiCheatConfig)
         : { preset: "level2", shuffleQuestionsAndOptions: true, maxViolations: 3 };
@@ -11930,14 +12018,14 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
               <p class="text-sm text-emerald-100 mt-1">${escapeHTML(exam.title)} • Thời gian làm: ${fmtTime(submitted.durationSec)} • ${escapeHTML(submitted.deviceLabel || "")}</p>
             </div>
             <div class="bg-white/15 backdrop-blur border border-white/25 rounded-2xl px-6 py-4 text-center">
-              <div class="text-xs uppercase text-emerald-100 font-semibold">Tổng điểm</div>
-              <div class="text-4xl font-extrabold font-mono">${fmtScore(submitted.total)}<span class="text-base font-normal text-emerald-100"> / 10</span></div>
+              <div class="text-xs uppercase text-emerald-100 font-semibold">${p4.length > 0 && !submitted.essayGraded ? "Điểm Trắc nghiệm" : "Tổng điểm"}</div>
+              <div class="text-4xl font-extrabold font-mono">${fmtScore(submitted.total)}<span class="text-base font-normal text-emerald-100"> / ${p4.length > 0 && !submitted.essayGraded ? fmtScore(examScoreStats.objectiveMax) : "10"}</span></div>
             </div>
           </div>
           <div class="grid grid-cols-3 gap-3 mt-5">
-            <div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần I (MCQ)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p1)}</div></div>
-            <div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần II (Đúng/Sai)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p2)}</div></div>
-            ${ebFlags.hasPart3 ? `<div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần III (Trả lời ngắn)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p3)}</div></div>` : `<div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Cấu trúc môn Công nghệ</div><div class="font-bold text-xs mt-1">Không có P.III</div></div>`}
+            <div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần I (tối đa ${fmtScore(submitted.p1Max ?? examScoreStats.p1Max)}đ)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p1)}</div></div>
+            <div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần II (tối đa ${fmtScore(submitted.p2Max ?? examScoreStats.p2Max)}đ)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p2)}</div></div>
+            ${ebFlags.hasPart3 ? `<div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Phần III (tối đa ${fmtScore(submitted.p3Max ?? examScoreStats.p3Max)}đ)</div><div class="font-bold font-mono text-lg">${fmtScore(submitted.p3)}</div></div>` : `<div class="bg-white/10 rounded-xl p-3 text-center"><div class="text-xs text-emerald-100">Cấu trúc môn Công nghệ</div><div class="font-bold text-xs mt-1">Không có P.III</div></div>`}
           </div>
           <div class="mt-5 flex flex-wrap gap-2.5">
             <button onclick="retakeActiveBankExam()" class="px-4 py-2 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 font-bold text-xs transition">Làm lại đề này</button>
@@ -11980,8 +12068,8 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const part1Html = p1.length ? `
         <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h4>
-            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi${activeAcCfg.shuffleQuestionsAndOptions ? " (câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh)" : ""}.</p>
+            <h4 class="font-extrabold text-emerald-900 text-base">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu — ${fmtScore(examScoreStats.p1Max)} điểm)</h4>
+            <p class="text-xs text-slate-500">Thí sinh chọn 1 phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi (${fmtScore(examScoreCfg.part1PerQuestion)} điểm / câu đúng${activeAcCfg.shuffleQuestionsAndOptions ? "; câu hỏi &amp; đáp án đã được trộn ngẫu nhiên theo thí sinh" : ""}).</p>
           </div>
           ${p1.map((q, idx) => {
             const chosen = draft.p1[q.id];
@@ -12024,8 +12112,8 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const part2Html = p2.length ? `
         <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-teal-900 text-base">PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu — ${p2.length * 4} ý)</h4>
-            <p class="text-xs text-slate-500">Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai. (1 ý: 0,1đ • 2 ý: 0,25đ • 3 ý: 0,5đ • 4 ý: 1,0đ)</p>
+            <h4 class="font-extrabold text-teal-900 text-base">PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu — ${fmtScore(examScoreStats.p2Max)} điểm)</h4>
+            <p class="text-xs text-slate-500">Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai. (${escapeHTML(formatPart2RuleShort(examScoreCfg))})</p>
           </div>
           ${p2.map((q, idx) => {
             const stMap = draft.p2[q.id] || {};
@@ -12066,8 +12154,8 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const part3Html = (ebFlags.hasPart3 && p3.length) ? `
         <div class="exam-section-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-amber-900 text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu)</h4>
-            <p class="text-xs text-slate-500">Thí sinh nhập kết quả số vào ô tương ứng (hỗ trợ cả dấu phẩy và dấu chấm thập phân).</p>
+            <h4 class="font-extrabold text-amber-900 text-base">PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu — ${fmtScore(examScoreStats.p3Max)} điểm)</h4>
+            <p class="text-xs text-slate-500">Thí sinh nhập kết quả số vào ô tương ứng (${fmtScore(examScoreCfg.part3PerQuestion)} điểm / câu đúng; hỗ trợ cả dấu phẩy và dấu chấm thập phân).</p>
           </div>
           ${p3.map((q, idx) => {
             const val = draft.p3[q.id] || "";
@@ -12106,7 +12194,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const part4Html = p4.length ? `
         <div class="exam-section-card bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="exam-section-header pb-3 border-b border-slate-200">
-            <h4 class="font-extrabold text-indigo-900 text-base">${ebFlags.hasPart3 ? "PHẦN IV" : "PHẦN III"}. Tự luận (${p4.length} câu — Chuẩn Công văn 7991)</h4>
+            <h4 class="font-extrabold text-indigo-900 text-base">${ebFlags.hasPart3 ? "PHẦN IV" : "PHẦN III"}. Tự luận (${p4.length} câu — ${fmtScore(examScoreStats.p4Max)} điểm)</h4>
             <p class="text-xs text-slate-500">Học sinh có thể gõ trực tiếp lời giải hoặc <strong>đính kèm tệp PDF / Ảnh chụp bài viết tay / Word (.doc, .docx)</strong> (áp dụng tất cả các môn).</p>
           </div>
           ${p4.map((q, idx) => {
@@ -16342,6 +16430,310 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         </div>`;
     }
 
+    /* ---------- BẢNG CÀI ĐẶT THANG ĐIỂM CÁC PHẦN TRONG ĐỀ KIỂM TRA ---------- */
+    function ensureDraftScoringConfig() {
+      if (!AppState.ebCmsDraftExam) return getExamScoringConfig(null);
+      const cfg = getExamScoringConfig(AppState.ebCmsDraftExam);
+      AppState.ebCmsDraftExam.scoringConfig = cfg;
+      return cfg;
+    }
+
+    function toggleEbCmsScoringAccordion() {
+      AppState.ebCmsScoringOpen = !AppState.ebCmsScoringOpen;
+      renderEbCmsEditor();
+    }
+
+    function updateEbCmsScoringPerQuestion(partKey, rawVal) {
+      if (!AppState.ebCmsDraftExam) return;
+      const cfg = ensureDraftScoringConfig();
+      const n = Number(rawVal);
+      const clamped = Number.isFinite(n) ? Number(Math.min(10, Math.max(0, n)).toFixed(4)) : 0;
+      if (partKey === "part1") cfg.part1PerQuestion = clamped;
+      else if (partKey === "part2") cfg.part2PerQuestion = clamped;
+      else if (partKey === "part3") cfg.part3PerQuestion = clamped;
+      cfg.autoScaleTo10 = false;
+      AppState.ebCmsDraftExam.scoringConfig = cfg;
+      renderEbCmsEditor();
+    }
+
+    function updateEbCmsScoringPartTotal(partKey, rawTotal) {
+      if (!AppState.ebCmsDraftExam) return;
+      const draft = AppState.ebCmsDraftExam;
+      const cfg = ensureDraftScoringConfig();
+      const total = Number(rawTotal);
+      if (!Number.isFinite(total) || total < 0) return;
+      const clampedTotal = Math.min(10, Math.max(0, total));
+
+      if (partKey === "part1") {
+        const cnt = (draft.part1 || []).length;
+        if (cnt > 0) cfg.part1PerQuestion = Number((clampedTotal / cnt).toFixed(4));
+      } else if (partKey === "part2") {
+        const cnt = (draft.part2 || []).length;
+        if (cnt > 0) cfg.part2PerQuestion = Number((clampedTotal / cnt).toFixed(4));
+      } else if (partKey === "part3") {
+        const cnt = (draft.part3 || []).length;
+        if (cnt > 0) cfg.part3PerQuestion = Number((clampedTotal / cnt).toFixed(4));
+      } else if (partKey === "part4") {
+        const p4 = Array.isArray(draft.part4) ? draft.part4 : [];
+        if (p4.length > 0) {
+          const perQ = Number((clampedTotal / p4.length).toFixed(2));
+          p4.forEach((q, idx) => {
+            if (idx === p4.length - 1) {
+              const prevSum = Number((perQ * (p4.length - 1)).toFixed(2));
+              q.points = Number(Math.max(0, clampedTotal - prevSum).toFixed(2));
+            } else {
+              q.points = perQ;
+            }
+          });
+        }
+      }
+      cfg.autoScaleTo10 = false;
+      draft.scoringConfig = cfg;
+      renderEbCmsEditor();
+    }
+
+    function updateEbCmsScoringOption(field, value) {
+      if (!AppState.ebCmsDraftExam) return;
+      const cfg = ensureDraftScoringConfig();
+      if (field === "part2Mode") {
+        cfg.part2Mode = value === "equal" ? "equal" : "progressive";
+      } else if (field === "autoScaleTo10") {
+        cfg.autoScaleTo10 = Boolean(value);
+      }
+      AppState.ebCmsDraftExam.scoringConfig = cfg;
+      renderEbCmsEditor();
+    }
+
+    function applyEbCmsScoringPreset(presetKey) {
+      if (!AppState.ebCmsDraftExam) return;
+      const draft = AppState.ebCmsDraftExam;
+      const stats = computeExamMaxScores(draft);
+      const cfg = ensureDraftScoringConfig();
+      let label = "";
+
+      if (presetKey === "qd764") {
+        cfg.part1PerQuestion = 0.25;
+        cfg.part2PerQuestion = 1.0;
+        cfg.part2Mode = "progressive";
+        cfg.part3PerQuestion = 0.25;
+        cfg.autoScaleTo10 = stats.p4Count === 0;
+        label = "Chuẩn QĐ 764 (0,25đ – 1,0đ – 0,25đ)";
+      } else if (presetKey === "cv7991") {
+        // Chuẩn CV 7991 (Khối 10 & 11 có Tự luận): 3 - 2 - 2 - 3 (hoặc Công nghệ ẩn P.III: 4 - 3 - 3)
+        const targetP1 = stats.hasPart3 ? 3.0 : 4.0;
+        const targetP2 = stats.hasPart3 ? 2.0 : 3.0;
+        const targetP3 = stats.hasPart3 ? 2.0 : 0;
+        const targetP4 = stats.p4Count > 0 ? 3.0 : 0;
+        if (stats.p1Count > 0) cfg.part1PerQuestion = Number((targetP1 / stats.p1Count).toFixed(4));
+        if (stats.p2Count > 0) cfg.part2PerQuestion = Number((targetP2 / stats.p2Count).toFixed(4));
+        if (stats.hasPart3 && stats.p3Count > 0) cfg.part3PerQuestion = Number((targetP3 / stats.p3Count).toFixed(4));
+        cfg.part2Mode = "progressive";
+        cfg.autoScaleTo10 = false;
+        if (stats.p4Count > 0) {
+          const per4 = Number((targetP4 / stats.p4Count).toFixed(2));
+          draft.part4.forEach((q, idx) => {
+            q.points = idx === stats.p4Count - 1 ? Number(Math.max(0, targetP4 - per4 * (stats.p4Count - 1)).toFixed(2)) : per4;
+          });
+        }
+        label = stats.hasPart3 ? "Chuẩn CV 7991 (3 – 2 – 2 – 3đ)" : "Chuẩn Công nghệ CV 7991 (4 – 3 – 3đ)";
+      } else if (presetKey === "tx10") {
+        // Phân bổ tròn đẹp đủ 10 điểm cho đề Kiểm tra Thường xuyên (không Tự luận)
+        const hasP3Active = stats.hasPart3 && stats.p3Count > 0;
+        const targetP1 = hasP3Active ? 3.0 : 6.0;
+        const targetP2 = hasP3Active ? 3.0 : 4.0;
+        const targetP3 = hasP3Active ? 4.0 : 0;
+        if (stats.p1Count > 0) cfg.part1PerQuestion = Number((targetP1 / stats.p1Count).toFixed(4));
+        if (stats.p2Count > 0) cfg.part2PerQuestion = Number((targetP2 / stats.p2Count).toFixed(4));
+        if (hasP3Active) cfg.part3PerQuestion = Number((targetP3 / stats.p3Count).toFixed(4));
+        cfg.part2Mode = "progressive";
+        cfg.autoScaleTo10 = false;
+        label = hasP3Active ? "KT Thường xuyên 10đ (P.I: 3đ • P.II: 3đ • P.III: 4đ)" : "KT Thường xuyên 10đ (P.I: 6đ • P.II: 4đ)";
+      }
+
+      draft.scoringConfig = cfg;
+      AppState.ebCmsScoringOpen = true;
+      renderEbCmsEditor();
+      showToast(`Đã áp dụng thang điểm: ${label}`, "success");
+    }
+
+    function autoBalanceEbCmsScoringTo10() {
+      if (!AppState.ebCmsDraftExam) return;
+      const draft = AppState.ebCmsDraftExam;
+      const stats = computeExamMaxScores(draft);
+      const cfg = ensureDraftScoringConfig();
+      const targetObj = Math.max(0, Number((10 - stats.p4Max).toFixed(2)));
+      if (stats.objectiveMax <= 0 || targetObj <= 0) {
+        showToast("Không thể cân bằng tự động vì tổng điểm hiện tại bằng 0 hoặc Tự luận đã ≥ 10đ.", "warning");
+        return;
+      }
+      const ratio = targetObj / stats.objectiveMax;
+      if (stats.p1Count > 0) cfg.part1PerQuestion = Number((cfg.part1PerQuestion * ratio).toFixed(4));
+      if (stats.p2Count > 0) cfg.part2PerQuestion = Number((cfg.part2PerQuestion * ratio).toFixed(4));
+      if (stats.hasPart3 && stats.p3Count > 0) cfg.part3PerQuestion = Number((cfg.part3PerQuestion * ratio).toFixed(4));
+      cfg.autoScaleTo10 = false;
+      draft.scoringConfig = cfg;
+      renderEbCmsEditor();
+      showToast(`⚖️ Đã cân bằng thang điểm các phần về đúng 10,00 điểm!`, "success");
+    }
+
+    function renderScoringScaleAccordion(draft) {
+      const stats = computeExamMaxScores(draft);
+      const cfg = stats.cfg;
+      if (draft) draft.scoringConfig = cfg;
+      const isOpen = Boolean(AppState.ebCmsScoringOpen);
+      const isExact10 = Math.abs(stats.grandMax - 10) < 0.02;
+
+      const summaryParts = [
+        `P.I: ${fmtScore(stats.p1Max)}đ`,
+        `P.II: ${fmtScore(stats.p2Max)}đ`,
+        stats.hasPart3 ? `P.III: ${fmtScore(stats.p3Max)}đ` : null,
+        stats.hasPart4 && stats.p4Count > 0 ? `${stats.hasPart3 ? "P.IV" : "P.III"} TL: ${fmtScore(stats.p4Max)}đ` : null
+      ].filter(Boolean).join(" • ");
+
+      return `
+        <div id="scoringScaleCard" class="mb-5 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/50 via-white to-slate-50 shadow-sm overflow-hidden">
+          <button id="scoringScaleAccordionToggle" type="button" onclick="toggleEbCmsScoringAccordion()"
+            class="w-full px-4 py-3.5 flex flex-wrap items-center justify-between gap-2.5 text-left hover:bg-amber-50/70 transition">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="text-sm font-extrabold text-amber-950">⚖️ Thang điểm các phần trong đề (Scoring Scale)</span>
+              <span id="scoringScaleSummaryBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                isExact10
+                  ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                  : "bg-amber-100 text-amber-900 border-amber-300"
+              }">${summaryParts} • Tổng: ${fmtScore(stats.grandMax)}đ${cfg.autoScaleTo10 && !isExact10 ? " (Quy đổi → 10đ)" : ""}</span>
+            </div>
+            <span class="inline-flex items-center gap-1 text-xs font-bold text-amber-800 shrink-0">
+              <span>${isOpen ? "Thu gọn" : "Đổi thang điểm"}</span>
+              <svg class="w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </span>
+          </button>
+
+          ${isOpen ? `
+            <div id="scoringScaleAccordionBody" class="px-4 pb-4 pt-3 border-t border-amber-100 space-y-4">
+              <!-- Chọn nhanh mẫu thang điểm -->
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-extrabold text-amber-950 mr-1">Mẫu nhanh:</span>
+                <button type="button" id="btnScorePresetQd764" onclick="applyEbCmsScoringPreset('qd764')"
+                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold transition">
+                  📘 QĐ 764 (0,25 – 1,0 – 0,25đ)
+                </button>
+                <button type="button" id="btnScorePresetCv7991" onclick="applyEbCmsScoringPreset('cv7991')"
+                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-300 text-xs font-bold transition">
+                  📗 CV 7991 (${stats.hasPart3 ? "3 – 2 – 2 – 3đ" : "4 – 3 – 3đ"})
+                </button>
+                <button type="button" id="btnScorePresetTx10" onclick="applyEbCmsScoringPreset('tx10')"
+                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition">
+                  📙 KT Thường xuyên đủ 10đ (${stats.hasPart3 ? "3 – 3 – 4đ" : "6 – 4đ"})
+                </button>
+                ${!isExact10 ? `
+                  <button type="button" id="btnAutoBalance10" onclick="autoBalanceEbCmsScoringTo10()"
+                    class="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition">
+                    ⚖️ Tự cân bằng về 10,00đ
+                  </button>` : ""}
+              </div>
+
+              <!-- Bảng chỉnh điểm từng phần (2 chiều: Điểm/câu <-> Tổng điểm phần) -->
+              <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-600">
+                    <tr>
+                      <th class="py-2.5 px-3 font-bold">Phần trong đề</th>
+                      <th class="py-2.5 px-3 font-bold text-center">Số câu</th>
+                      <th class="py-2.5 px-3 font-bold text-center">Điểm / câu</th>
+                      <th class="py-2.5 px-3 font-bold text-center">Tổng điểm phần</th>
+                      <th class="py-2.5 px-3 font-bold">Ghi chú chấm điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold text-emerald-900">Phần I — Nhiều lựa chọn</td>
+                      <td class="py-2.5 px-3 text-center font-mono font-bold">${stats.p1Count}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP1PerQInput" type="number" step="0.05" min="0" max="10" value="${cfg.part1PerQuestion}"
+                          onchange="updateEbCmsScoringPerQuestion('part1', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-emerald-300 bg-emerald-50/40 text-center font-mono font-extrabold text-emerald-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP1TotalInput" type="number" step="0.25" min="0" max="10" value="${stats.p1Max}" ${stats.p1Count === 0 ? "disabled" : ""}
+                          onchange="updateEbCmsScoringPartTotal('part1', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-slate-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-[11px] text-slate-500">Mỗi câu chọn đúng được ${fmtScore(cfg.part1PerQuestion)} điểm.</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold text-teal-900">Phần II — Đúng / Sai</td>
+                      <td class="py-2.5 px-3 text-center font-mono font-bold">${stats.p2Count}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP2PerQInput" type="number" step="0.05" min="0" max="10" value="${cfg.part2PerQuestion}"
+                          onchange="updateEbCmsScoringPerQuestion('part2', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-teal-300 bg-teal-50/40 text-center font-mono font-extrabold text-teal-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP2TotalInput" type="number" step="0.25" min="0" max="10" value="${stats.p2Max}" ${stats.p2Count === 0 ? "disabled" : ""}
+                          onchange="updateEbCmsScoringPartTotal('part2', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-slate-900" />
+                      </td>
+                      <td class="py-2.5 px-3">
+                        <select id="scoreP2ModeSelect" onchange="updateEbCmsScoringOption('part2Mode', this.value)"
+                          class="w-full max-w-[260px] px-2 py-1 rounded-lg border border-teal-300 bg-white text-[11px] font-bold text-teal-900">
+                          <option value="progressive" ${cfg.part2Mode === "progressive" ? "selected" : ""}>Lũy tiến (${fmtScore(cfg.part2PerQuestion * 0.1)} / ${fmtScore(cfg.part2PerQuestion * 0.25)} / ${fmtScore(cfg.part2PerQuestion * 0.5)} / ${fmtScore(cfg.part2PerQuestion)}đ)</option>
+                          <option value="equal" ${cfg.part2Mode === "equal" ? "selected" : ""}>Chia đều mỗi ý đúng (${fmtScore(cfg.part2PerQuestion / 4)}đ / ý)</option>
+                        </select>
+                      </td>
+                    </tr>
+                    ${stats.hasPart3 ? `
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold text-amber-900">Phần III — Trả lời ngắn</td>
+                      <td class="py-2.5 px-3 text-center font-mono font-bold">${stats.p3Count}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP3PerQInput" type="number" step="0.05" min="0" max="10" value="${cfg.part3PerQuestion}"
+                          onchange="updateEbCmsScoringPerQuestion('part3', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-amber-300 bg-amber-50/40 text-center font-mono font-extrabold text-amber-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP3TotalInput" type="number" step="0.25" min="0" max="10" value="${stats.p3Max}" ${stats.p3Count === 0 ? "disabled" : ""}
+                          onchange="updateEbCmsScoringPartTotal('part3', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-slate-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-[11px] text-slate-500">Mỗi câu điền số đúng được ${fmtScore(cfg.part3PerQuestion)} điểm.</td>
+                    </tr>` : ""}
+                    ${stats.hasPart4 ? `
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold text-indigo-900">${stats.hasPart3 ? "Phần IV" : "Phần III"} — Tự luận</td>
+                      <td class="py-2.5 px-3 text-center font-mono font-bold">${stats.p4Count}</td>
+                      <td class="py-2.5 px-3 text-center text-[11px] text-slate-500 italic">${stats.p4Count > 0 ? "Chỉnh từng câu" : "0 câu"}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <input id="scoreP4TotalInput" type="number" step="0.25" min="0" max="10" value="${stats.p4Max}" ${stats.p4Count === 0 ? "disabled" : ""}
+                          onchange="updateEbCmsScoringPartTotal('part4', this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-indigo-300 bg-indigo-50/40 text-center font-mono font-extrabold text-indigo-900" />
+                      </td>
+                      <td class="py-2.5 px-3 text-[11px] text-slate-500">${stats.p4Count > 0 ? "Nhập tổng điểm sẽ tự chia đều cho các câu Tự luận (hoặc chỉnh lẻ từng câu ở bên dưới)." : "Đề chưa có câu Tự luận."}</td>
+                    </tr>` : ""}
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Tổng hợp thang điểm & Quy đổi -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input id="scoreAutoScaleCheckbox" type="checkbox" ${cfg.autoScaleTo10 ? "checked" : ""}
+                    onchange="updateEbCmsScoringOption('autoScaleTo10', this.checked)"
+                    class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500" />
+                  <span>Tự động quy đổi điểm Trắc nghiệm về thang 10 nếu tổng chưa bằng 10đ</span>
+                </label>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="text-slate-600">Trắc nghiệm: <strong class="font-mono text-slate-900">${fmtScore(stats.objectiveMax)}đ</strong>${stats.p4Count > 0 ? ` + Tự luận: <strong class="font-mono text-indigo-800">${fmtScore(stats.p4Max)}đ</strong>` : ""}</span>
+                  <span id="scoringGrandTotalBadge" class="px-2.5 py-1 rounded-full font-mono font-extrabold border ${
+                    isExact10
+                      ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                      : "bg-amber-100 text-amber-900 border-amber-300"
+                  }">${isExact10 ? "✅" : "⚠️"} Tổng: ${fmtScore(stats.grandMax)} / 10,00đ</span>
+                </div>
+              </div>
+            </div>` : ""}
+        </div>`;
+    }
+
     async function cmsDeleteSelectedBankExam() {
       const targetId = AppState.ebCmsExamId || AppState.ebCmsDraftExam?.id;
       if (!targetId) {
@@ -16427,6 +16819,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
       savedCopy.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
         ? window.ExamProctor.normalizeAntiCheatConfig(savedCopy.antiCheatConfig)
         : getTeacherDefaultAntiCheat();
+      savedCopy.scoringConfig = getExamScoringConfig(savedCopy);
 
       try {
         savedCopy.subject = normalizeSubjectKey(savedCopy.subject, "vatli");
@@ -16836,6 +17229,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         </div>
 
         ${renderAntiCheatSettingsAccordion(draft)}
+        ${renderScoringScaleAccordion(draft)}
 
         ${(() => {
           const flags = getAllowedExamParts(draft.subject, draft.grade);
@@ -17079,7 +17473,8 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
                     <div class="flex flex-wrap items-center gap-1.5">
                       <label class="text-[11px] font-bold text-slate-700">Điểm:
                         <input type="number" step="0.25" min="0.25" max="10" value="${q.points || 1.5}"
-                          oninput="AppState.ebCmsDraftExam.part4[${idx}].points = Number(this.value) || 1"
+                          oninput="AppState.ebCmsDraftExam.part4[${idx}].points = Number(this.value) || 0"
+                          onchange="renderEbCmsEditor()"
                           class="w-16 ml-1 px-1.5 py-0.5 rounded border border-slate-300 bg-white font-mono text-xs" />
                       </label>
                       <select onchange="AppState.ebCmsDraftExam.part4[${idx}].level = this.value; renderEbCmsEditor();" class="px-2 py-0.5 rounded-md border border-slate-300 text-[11px] bg-white font-semibold">${levelOpts(q.level || "Vận dụng")}</select>

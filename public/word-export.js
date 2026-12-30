@@ -52,6 +52,35 @@
     };
   }
 
+  function fmtWordPts(n) {
+    const v = Number(n || 0);
+    return (Number.isInteger(v) ? v.toFixed(1) : Number(v.toFixed(2)).toString()).replace(".", ",");
+  }
+
+  function getWordScoringMeta(exam, flags) {
+    const raw = (exam && typeof exam.scoringConfig === "object" && exam.scoringConfig) ? exam.scoringConfig : {};
+    const p1PerQ = Number.isFinite(Number(raw.part1PerQuestion)) ? Number(raw.part1PerQuestion) : 0.25;
+    const p2PerQ = Number.isFinite(Number(raw.part2PerQuestion)) ? Number(raw.part2PerQuestion) : 1.0;
+    const p2Mode = raw.part2Mode === "equal" ? "equal" : "progressive";
+    const p3PerQ = Number.isFinite(Number(raw.part3PerQuestion)) ? Number(raw.part3PerQuestion) : 0.25;
+
+    const p1Count = Array.isArray(exam?.part1) ? exam.part1.length : 0;
+    const p2Count = Array.isArray(exam?.part2) ? exam.part2.length : 0;
+    const p3Count = flags.hasPart3 && Array.isArray(exam?.part3) ? exam.part3.length : 0;
+    const p4List = flags.hasPart4 && Array.isArray(exam?.part4) ? exam.part4 : [];
+
+    const p1Total = Number((p1Count * p1PerQ).toFixed(2));
+    const p2Total = Number((p2Count * p2PerQ).toFixed(2));
+    const p3Total = Number((p3Count * p3PerQ).toFixed(2));
+    const p4Total = Number(p4List.reduce((acc, q) => acc + (Number(q?.points ?? 1.5) || 0), 0).toFixed(2));
+
+    const p2RuleText = p2Mode === "equal"
+      ? `Mỗi ý đúng ${fmtWordPts(p2PerQ / 4)}đ; tối đa ${fmtWordPts(p2PerQ)}đ/câu`
+      : `1 ý: ${fmtWordPts(p2PerQ * 0.1)}đ; 2 ý: ${fmtWordPts(p2PerQ * 0.25)}đ; 3 ý: ${fmtWordPts(p2PerQ * 0.5)}đ; 4 ý: ${fmtWordPts(p2PerQ)}đ`;
+
+    return { p1PerQ, p2PerQ, p2Mode, p3PerQ, p1Total, p2Total, p3Total, p4Total, p2RuleText };
+  }
+
   function base64ToUint8Array(base64Str) {
     const binStr = atob(base64Str);
     const len = binStr.length;
@@ -581,14 +610,16 @@
       children.push(...introImgs);
     }
 
+    const scMeta = getWordScoringMeta(exam, flags);
+
     // PHẦN I: TRẮC NGHIỆM NHIỀU LỰA CHỌN
     const p1 = Array.isArray(exam.part1) ? exam.part1 : [];
     if (p1.length > 0) {
       children.push(
         makePara(
           [
-            makeRun("PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn. ", { bold: true, size: SIZE_13PT }),
-            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p1.length}. Mỗi câu hỏi thí sinh chỉ chọn một phương án.`, { italics: true, size: SIZE_12PT })
+            makeRun(`PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${fmtWordPts(scMeta.p1Total)} điểm). `, { bold: true, size: SIZE_13PT }),
+            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p1.length}. Mỗi câu hỏi thí sinh chỉ chọn một phương án (${fmtWordPts(scMeta.p1PerQ)}đ/câu).`, { italics: true, size: SIZE_12PT })
           ],
           { before: 160, after: 100 }
         )
@@ -633,8 +664,8 @@
       children.push(
         makePara(
           [
-            makeRun("PHẦN II. Câu trắc nghiệm đúng sai. ", { bold: true, size: SIZE_13PT }),
-            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p2.length}. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.`, { italics: true, size: SIZE_12PT })
+            makeRun(`PHẦN II. Câu trắc nghiệm đúng sai (${fmtWordPts(scMeta.p2Total)} điểm). `, { bold: true, size: SIZE_13PT }),
+            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p2.length}. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai (${scMeta.p2RuleText}).`, { italics: true, size: SIZE_12PT })
           ],
           { before: 180, after: 100 }
         )
@@ -680,8 +711,8 @@
       children.push(
         makePara(
           [
-            makeRun("PHẦN III. Câu trắc nghiệm trả lời ngắn. ", { bold: true, size: SIZE_13PT }),
-            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p3.length}.`, { italics: true, size: SIZE_12PT })
+            makeRun(`PHẦN III. Câu trắc nghiệm trả lời ngắn (${fmtWordPts(scMeta.p3Total)} điểm). `, { bold: true, size: SIZE_13PT }),
+            makeRun(`Thí sinh trả lời từ câu 1 đến câu ${p3.length} (${fmtWordPts(scMeta.p3PerQ)}đ/câu).`, { italics: true, size: SIZE_12PT })
           ],
           { before: 180, after: 100 }
         )
@@ -711,7 +742,7 @@
       children.push(
         makePara(
           [
-            makeRun(`${partRoman}. Tự luận. `, { bold: true, size: SIZE_13PT }),
+            makeRun(`${partRoman}. Tự luận (${fmtWordPts(scMeta.p4Total)} điểm). `, { bold: true, size: SIZE_13PT }),
             makeRun(`Thí sinh trình bày lời giải chi tiết từ câu 1 đến câu ${p4.length}.`, { italics: true, size: SIZE_12PT })
           ],
           { before: 180, after: 100 }
@@ -954,11 +985,13 @@
       })
     );
 
+    const scMeta = getWordScoringMeta(exam, flags);
+
     // PHẦN I
     const p1 = Array.isArray(exam.part1) ? exam.part1 : [];
     if (p1.length > 0) {
       children.push(
-        makePara("PHẦN I. Đáp án Trắc nghiệm nhiều lựa chọn (Mỗi câu đúng 0,25 điểm)", {
+        makePara(`PHẦN I. Đáp án Trắc nghiệm nhiều lựa chọn (${fmtWordPts(scMeta.p1Total)} điểm — Mỗi câu đúng ${fmtWordPts(scMeta.p1PerQ)} điểm)`, {
           bold: true,
           size: SIZE_13PT,
           before: 120,
@@ -995,7 +1028,7 @@
     const p2 = Array.isArray(exam.part2) ? exam.part2 : [];
     if (p2.length > 0) {
       children.push(
-        makePara("PHẦN II. Đáp án Trắc nghiệm Đúng / Sai (1 ý: 0,1đ; 2 ý: 0,25đ; 3 ý: 0,5đ; 4 ý: 1,0đ)", {
+        makePara(`PHẦN II. Đáp án Trắc nghiệm Đúng / Sai (${fmtWordPts(scMeta.p2Total)} điểm — ${scMeta.p2RuleText})`, {
           bold: true,
           size: SIZE_13PT,
           before: 160,
@@ -1034,7 +1067,7 @@
     const p3 = flags.hasPart3 && Array.isArray(exam.part3) ? exam.part3 : [];
     if (flags.hasPart3 && p3.length > 0) {
       children.push(
-        makePara("PHẦN III. Đáp án Trắc nghiệm trả lời ngắn (Mỗi câu đúng 0,25 điểm)", {
+        makePara(`PHẦN III. Đáp án Trắc nghiệm trả lời ngắn (${fmtWordPts(scMeta.p3Total)} điểm — Mỗi câu đúng ${fmtWordPts(scMeta.p3PerQ)} điểm)`, {
           bold: true,
           size: SIZE_13PT,
           before: 160,
@@ -1073,7 +1106,7 @@
     if (flags.hasPart4 && p4.length > 0) {
       const partRoman = flags.hasPart3 ? "PHẦN IV" : "PHẦN III";
       children.push(
-        makePara(`${partRoman}. Hướng dẫn chấm Tự luận`, {
+        makePara(`${partRoman}. Hướng dẫn chấm Tự luận (${fmtWordPts(scMeta.p4Total)} điểm)`, {
           bold: true,
           size: SIZE_13PT,
           before: 160,
