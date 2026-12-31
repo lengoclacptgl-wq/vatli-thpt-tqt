@@ -1307,6 +1307,9 @@
               </select>
             </div>
           </div>
+
+          <!-- Danh sách tóm tắt đề thi kèm nhãn Lớp áp dụng & Khung giờ thi -->
+          <div id="ebStudentExamSummaryList" class="pt-2 border-t border-slate-100 space-y-1.5 max-h-52 overflow-y-auto pr-0.5"></div>
         </div>
 
         <!-- Exam Bank Setup / Active Test / Result Workspace -->
@@ -2075,6 +2078,9 @@
               </select>
             </div>
           </div>
+
+          <!-- Danh sách tóm tắt đề thi kèm nhãn Lớp áp dụng & Khung giờ thi -->
+          <div id="ebCmsExamSummaryList" class="pt-2 border-t border-slate-100 space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
 
           <!-- Bộ 3 nút Xuất file Word (.docx) chuẩn A4, Times New Roman -->
           <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -9212,6 +9218,211 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       return Number((maxPerQ * calcPart2ProgressiveScore(correctCount)).toFixed(4));
     }
 
+    /* ---------- TỔ CHỨC KIỂM TRA THEO LỚP & GIỚI HẠN KHUNG GIỜ LÀM BÀI ---------- */
+    function getAvailableClassesForGrade(grade) {
+      const gStr = String(grade || "10");
+      const set = new Set();
+      (AppState.students || []).forEach(s => {
+        const cls = String(s?.className || "").trim();
+        if (cls && inferGradeFromClass(cls) === gStr) set.add(cls);
+      });
+      (CLASS_LIST_BY_GRADE[gStr] || []).forEach(cls => {
+        if (cls) set.add(cls);
+      });
+      return Array.from(set).sort(compareClassNames);
+    }
+
+    function normalizeExamAssignedClasses(raw) {
+      if (!Array.isArray(raw) || raw.length === 0) return ["ALL"];
+      const cleaned = raw.map(c => String(c || "").trim()).filter(Boolean);
+      if (!cleaned.length || cleaned.some(c => c.toUpperCase() === "ALL")) return ["ALL"];
+      return Array.from(new Set(cleaned)).sort(compareClassNames);
+    }
+
+    function parseLocalDateTimeMs(val) {
+      const str = String(val || "").trim();
+      if (!str) return null;
+      const m = str.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+      if (m) {
+        const dt = new Date(
+          Number(m[1]),
+          Number(m[2]) - 1,
+          Number(m[3]),
+          Number(m[4]),
+          Number(m[5]),
+          Number(m[6] || 0),
+          0
+        );
+        const ms = dt.getTime();
+        return Number.isFinite(ms) ? ms : null;
+      }
+      const fallback = Date.parse(str);
+      return Number.isFinite(fallback) ? fallback : null;
+    }
+
+    function formatScheduleDateTimeVi(val) {
+      const ms = typeof val === "number" ? val : parseLocalDateTimeMs(val);
+      if (!ms) return "";
+      const d = new Date(ms);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mo = String(d.getMonth() + 1).padStart(2, "0");
+      const yy = d.getFullYear();
+      return `${hh}:${mm} ngày ${dd}/${mo}/${yy}`;
+    }
+
+    function formatScheduleShortVi(startTime, endTime) {
+      const sMs = parseLocalDateTimeMs(startTime);
+      const eMs = parseLocalDateTimeMs(endTime);
+      if (!sMs && !eMs) return "";
+      const fmtHM = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      const fmtDM = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+      if (sMs && eMs) {
+        const sd = new Date(sMs);
+        const ed = new Date(eMs);
+        const sameDay = sd.getFullYear() === ed.getFullYear() && sd.getMonth() === ed.getMonth() && sd.getDate() === ed.getDate();
+        if (sameDay) return `${fmtHM(sd)}–${fmtHM(ed)} ${fmtDM(sd)}`;
+        return `${fmtHM(sd)} ${fmtDM(sd)} → ${fmtHM(ed)} ${fmtDM(ed)}`;
+      }
+      if (sMs) {
+        const sd = new Date(sMs);
+        return `Từ ${fmtHM(sd)} ${fmtDM(sd)}`;
+      }
+      const ed = new Date(eMs);
+      return `Đến ${fmtHM(ed)} ${fmtDM(ed)}`;
+    }
+
+    function formatCountdownVi(ms) {
+      const totalSec = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+      const days = Math.floor(totalSec / 86400);
+      const hrs = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const hms = `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      return days > 0 ? `${days} ngày ${hms}` : hms;
+    }
+
+    function isExamAssignedToClass(exam, studentClass) {
+      const assigned = normalizeExamAssignedClasses(exam?.assignedClasses);
+      if (assigned.includes("ALL")) return true;
+      const target = String(studentClass || "").trim().toUpperCase();
+      if (!target) return true;
+      return assigned.some(c => String(c || "").trim().toUpperCase() === target);
+    }
+
+    function getExamScheduleStatus(exam, nowMs = Date.now()) {
+      const startTime = String(exam?.startTime || "").trim();
+      const endTime = String(exam?.endTime || "").trim();
+      const startMs = parseLocalDateTimeMs(startTime);
+      const endMs = parseLocalDateTimeMs(endTime);
+      const hasWindow = Boolean(startMs || endMs);
+      const baseDurationSec = Math.max(60, (Number(exam?.durationMinutes) || 45) * 60);
+
+      if (startMs && nowMs < startMs) {
+        return {
+          status: "not_started",
+          hasWindow,
+          startTime,
+          endTime,
+          startMs,
+          endMs,
+          msUntilStart: startMs - nowMs,
+          remainingUntilEndSec: endMs ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : null,
+          baseDurationSec,
+          effectiveDurationSec: baseDurationSec,
+          isClippedByEndTime: false,
+          formattedStart: formatScheduleDateTimeVi(startMs),
+          formattedEnd: endMs ? formatScheduleDateTimeVi(endMs) : "",
+          shortWindow: formatScheduleShortVi(startTime, endTime),
+          label: "Chưa đến giờ mở đề"
+        };
+      }
+
+      if (endMs && nowMs >= endMs) {
+        return {
+          status: "expired",
+          hasWindow,
+          startTime,
+          endTime,
+          startMs,
+          endMs,
+          msUntilStart: 0,
+          remainingUntilEndSec: 0,
+          baseDurationSec,
+          effectiveDurationSec: 0,
+          isClippedByEndTime: true,
+          formattedStart: startMs ? formatScheduleDateTimeVi(startMs) : "",
+          formattedEnd: formatScheduleDateTimeVi(endMs),
+          shortWindow: formatScheduleShortVi(startTime, endTime),
+          label: "Đã hết thời gian làm bài"
+        };
+      }
+
+      const remainingUntilEndSec = endMs ? Math.max(0, Math.floor((endMs - nowMs) / 1000)) : null;
+      const effectiveDurationSec = remainingUntilEndSec !== null
+        ? Math.min(baseDurationSec, remainingUntilEndSec)
+        : baseDurationSec;
+      const isClippedByEndTime = remainingUntilEndSec !== null && remainingUntilEndSec < baseDurationSec;
+
+      return {
+        status: "open",
+        hasWindow,
+        startTime,
+        endTime,
+        startMs,
+        endMs,
+        msUntilStart: 0,
+        remainingUntilEndSec,
+        baseDurationSec,
+        effectiveDurationSec,
+        isClippedByEndTime,
+        formattedStart: startMs ? formatScheduleDateTimeVi(startMs) : "",
+        formattedEnd: endMs ? formatScheduleDateTimeVi(endMs) : "",
+        shortWindow: formatScheduleShortVi(startTime, endTime),
+        label: hasWindow ? "Đang mở đề" : "Mở tự do"
+      };
+    }
+
+    function formatExamScheduleOptionSuffix(exam) {
+      const assigned = normalizeExamAssignedClasses(exam?.assignedClasses);
+      const isAll = assigned.includes("ALL");
+      const shortWin = formatScheduleShortVi(exam?.startTime, exam?.endTime);
+      const parts = [];
+      if (!isAll) parts.push(`Lớp: ${assigned.join(", ")}`);
+      if (shortWin) parts.push(`🕒 ${shortWin}`);
+      return parts.length ? ` [${parts.join(" | ")}]` : "";
+    }
+
+    function renderExamScheduleBadgesHtml(exam, { showDefaultAllClass = true, showStatusBadge = true } = {}) {
+      const assigned = normalizeExamAssignedClasses(exam?.assignedClasses);
+      const isAll = assigned.includes("ALL");
+      const sched = getExamScheduleStatus(exam);
+      const badges = [];
+
+      if (!isAll) {
+        badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold">👥 Lớp: ${escapeHTML(assigned.join(", "))}</span>`);
+      } else if (showDefaultAllClass) {
+        badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">👥 Tất cả lớp K${escapeHTML(exam?.grade || "")}</span>`);
+      }
+
+      if (sched.shortWindow) {
+        badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-200 text-[11px] font-bold">🕒 ${escapeHTML(sched.shortWindow)}</span>`);
+      }
+
+      if (showStatusBadge && sched.hasWindow) {
+        if (sched.status === "not_started") {
+          badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">⏳ Chưa đến giờ mở</span>`);
+        } else if (sched.status === "expired") {
+          badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-bold">🔒 Đã hết giờ</span>`);
+        } else {
+          badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold">🟢 Đang mở đề</span>`);
+        }
+      }
+
+      return badges.join("");
+    }
+
     function computeExamMaxScores(exam) {
       const cfg = getExamScoringConfig(exam);
       const flags = getAllowedExamParts(exam?.subject, exam?.grade);
@@ -11577,6 +11788,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         }
       } else {
         stopBankExamTimer();
+        stopBankWaitOpenTimer();
         window.ExamProctor?.stopSession?.(true, "exited");
         if (AppState.user && AppState.user.role === "student") {
           StorageEngine.registerPresence(AppState.user, "Đang học & ôn tập theo bài");
@@ -11599,24 +11811,42 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       return map;
     }
 
+    function getActiveStudentClassName() {
+      if (AppState.user && AppState.user.role === "student") {
+        return String(AppState.user.className || "").trim();
+      }
+      return "";
+    }
+
     function getFilteredStudentBankExams() {
       const subj = AppState.studentSubject || "vatli";
       const grade = String(AppState.ebGrade || "12");
       const cat = AppState.ebCategory || "ALL";
+      const studentCls = getActiveStudentClassName();
       return (AppState.examBank || []).filter(ex => {
         if ((ex.subject || "vatli") !== subj) return false;
         if (String(ex.grade) !== grade) return false;
         if (cat !== "ALL" && ex.category !== cat) return false;
+        if (studentCls && !isExamAssignedToClass(ex, studentCls)) return false;
         return true;
       });
     }
 
     function getSelectedBankExam() {
-      return (AppState.examBank || []).find(ex => ex.id === AppState.ebSelectedExamId) || null;
+      const list = getFilteredStudentBankExams();
+      if (list.length > 0) {
+        const inFiltered = list.find(ex => ex.id === AppState.ebSelectedExamId);
+        if (inFiltered) return inFiltered;
+      }
+      const found = (AppState.examBank || []).find(ex => ex.id === AppState.ebSelectedExamId) || null;
+      const studentCls = getActiveStudentClassName();
+      if (found && studentCls && !isExamAssignedToClass(found, studentCls)) return null;
+      return found;
     }
 
     function onEbGradeChange(grade) {
       stopBankExamTimer();
+      stopBankWaitOpenTimer();
       AppState.ebGrade = String(grade || "12");
       AppState.ebCategory = "ALL";
       AppState.ebSelectedExamId = null;
@@ -11627,6 +11857,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
     function onEbCategoryChange(category) {
       stopBankExamTimer();
+      stopBankWaitOpenTimer();
       AppState.ebCategory = category || "ALL";
       AppState.ebSelectedExamId = null;
       AppState.activeBankExamDraft = null;
@@ -11636,6 +11867,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
     function onEbExamChange(examId) {
       stopBankExamTimer();
+      stopBankWaitOpenTimer();
       AppState.ebSelectedExamId = examId || null;
       AppState.activeBankExamDraft = null;
       renderStudentExamBankDropdowns();
@@ -11647,6 +11879,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       const catSel = document.getElementById("ebCategoryDropdown");
       const examSel = document.getElementById("ebExamDropdown");
       const countEl = document.getElementById("ebCompletedCount");
+      const summaryListEl = document.getElementById("ebStudentExamSummaryList");
       if (!gradeSel || !catSel || !examSel) return;
 
       gradeSel.value = String(AppState.ebGrade || "12");
@@ -11657,8 +11890,12 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
       const list = getFilteredStudentBankExams();
       if (!list.length) {
-        examSel.innerHTML = `<option value="">-- Chưa có đề thi cho mục đã chọn --</option>`;
+        const stuCls = getActiveStudentClassName();
+        examSel.innerHTML = `<option value="">-- Chưa có đề thi nào áp dụng cho ${stuCls ? `lớp ${escapeHTML(stuCls)}` : "mục đã chọn"} --</option>`;
         AppState.ebSelectedExamId = null;
+        if (summaryListEl) {
+          summaryListEl.innerHTML = `<div class="text-xs text-slate-500 italic py-1">Hiện chưa có đề thi nào dành cho ${stuCls ? `lớp <strong>${escapeHTML(stuCls)}</strong> ở ` : ""}Khối ${escapeHTML(AppState.ebGrade)}.</div>`;
+        }
         return;
       }
 
@@ -11668,10 +11905,38 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
       examSel.innerHTML = list.map(ex => {
         const best = myResults[ex.id];
-        const suffix = best !== undefined ? ` — ${ex.durationMinutes || 45} phút [✓ ${fmtScore(best)}đ]` : ` — ${ex.durationMinutes || 45} phút`;
+        const schedSuffix = formatExamScheduleOptionSuffix(ex);
+        const suffix = best !== undefined
+          ? ` — ${ex.durationMinutes || 45} phút${schedSuffix} [✓ ${fmtScore(best)}đ]`
+          : ` — ${ex.durationMinutes || 45} phút${schedSuffix}`;
         return `<option value="${escapeHTML(ex.id)}" ${ex.id === AppState.ebSelectedExamId ? "selected" : ""}>[${escapeHTML(ex.category)}] ${escapeHTML(ex.title + suffix)}</option>`;
       }).join("");
       examSel.value = AppState.ebSelectedExamId;
+
+      if (summaryListEl) {
+        summaryListEl.innerHTML = list.map(ex => {
+          const isSelected = ex.id === AppState.ebSelectedExamId;
+          const best = myResults[ex.id];
+          const badgesHtml = renderExamScheduleBadgesHtml(ex, { showDefaultAllClass: true, showStatusBadge: true });
+          return `
+            <button type="button" onclick="onEbExamChange('${escapeHTML(ex.id)}')"
+              class="w-full text-left px-3 py-2 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                isSelected
+                  ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-200"
+                  : "border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-white"
+              }">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-slate-900 truncate">
+                  ${isSelected ? `<span class="text-emerald-700 mr-1">▸</span>` : ""}${escapeHTML(ex.title)}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(ex.category)} • ⏱ ${ex.durationMinutes || 45} phút${best !== undefined ? ` • <strong class="text-emerald-700">✓ ${fmtScore(best)}đ</strong>` : ""}</div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                ${badgesHtml}
+              </div>
+            </button>`;
+        }).join("");
+      }
     }
 
     function populateEbIdentityDropdowns() {
@@ -11691,10 +11956,10 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
       classSel.innerHTML = classes.map(c => `<option value="${escapeHTML(c)}">Lớp ${escapeHTML(c)}</option>`).join("");
       classSel.value = defaultClass;
-      onEbIdentityClassChange(AppState.user?.name || "");
+      onEbIdentityClassChange(AppState.user?.name || "", false);
     }
 
-    function onEbIdentityClassChange(preferredName = "") {
+    function onEbIdentityClassChange(preferredName = "", fromUser = true) {
       const classSel = document.getElementById("ebStudentClassSelect");
       const nameSel = document.getElementById("ebStudentNameSelect");
       const manualWrap = document.getElementById("ebManualNameWrap");
@@ -11718,6 +11983,17 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         if (manualWrap) manualWrap.classList.remove("hidden");
         if (manualInput && targetName && !manualInput.value) manualInput.value = targetName;
       }
+
+      // Khi học sinh chủ động đổi lớp trên trang chọn đề -> đồng bộ lớp & lọc lại danh sách đề theo lớp mới
+      if (fromUser && AppState.user && AppState.user.role === "student" && cls && AppState.user.className !== cls) {
+        AppState.user.className = cls;
+        AppState.user.grade = inferGradeFromClass(cls);
+        sessionStorage.setItem(LS_KEYS.SESSION, JSON.stringify(AppState.user));
+        const metaEl = document.getElementById("headerUserMeta");
+        if (metaEl) metaEl.textContent = `Lớp ${cls} • Khối ${AppState.user.grade}`;
+        renderStudentExamBankDropdowns();
+        renderExamBankWorkspace();
+      }
     }
 
     function onEbIdentityNameChange() {
@@ -11737,6 +12013,38 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
       localStorage.setItem(getBankDraftKey(AppState.activeBankExamDraft.examId), JSON.stringify(AppState.activeBankExamDraft));
     }
 
+    function stopBankWaitOpenTimer() {
+      if (AppState.ebWaitOpenInterval) {
+        clearInterval(AppState.ebWaitOpenInterval);
+        AppState.ebWaitOpenInterval = null;
+      }
+    }
+
+    function startBankWaitOpenTimer(exam) {
+      stopBankWaitOpenTimer();
+      if (!exam) return;
+      const sched0 = getExamScheduleStatus(exam);
+      if (sched0.status !== "not_started" || !sched0.startMs) return;
+
+      AppState.ebWaitOpenInterval = setInterval(() => {
+        if (AppState.studentMode !== "exam_bank" || AppState.activeBankExamDraft || AppState.ebSelectedExamId !== exam.id) {
+          stopBankWaitOpenTimer();
+          return;
+        }
+        const now = Date.now();
+        const diff = sched0.startMs - now;
+        if (diff <= 0) {
+          stopBankWaitOpenTimer();
+          renderStudentExamBankDropdowns();
+          renderExamBankWorkspace();
+          showToast(`🕒 Đã đến giờ mở đề "${exam.title}"! Bạn có thể bấm Bắt đầu làm bài ngay.`, "success");
+          return;
+        }
+        const el = document.getElementById("ebWaitOpenCountdown");
+        if (el) el.textContent = formatCountdownVi(diff);
+      }, 1000);
+    }
+
     function stopBankExamTimer() {
       if (AppState.ebTimerInterval) {
         clearInterval(AppState.ebTimerInterval);
@@ -11752,7 +12060,13 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           stopBankExamTimer();
           return;
         }
-        draft.remainingSec = Math.max(0, (draft.remainingSec || 0) - 1);
+        let nextRem = Math.max(0, (draft.remainingSec || 0) - 1);
+        // Nếu đề có giới hạn thời gian đóng đề (endTime), luôn chốt theo mốc endTime thực tế
+        if (draft.endTimeMs) {
+          const secUntilEnd = Math.max(0, Math.floor((Number(draft.endTimeMs) - Date.now()) / 1000));
+          nextRem = Math.min(nextRem, secUntilEnd);
+        }
+        draft.remainingSec = nextRem;
         const timerEl = document.getElementById("ebTimerDisplay");
         const mobTimerEl = document.getElementById("ebTimerDisplayMobile");
         const formatted = fmtTime(draft.remainingSec);
@@ -11771,7 +12085,13 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         if (draft.remainingSec % 5 === 0) saveBankExamDraft();
         if (draft.remainingSec <= 0) {
           stopBankExamTimer();
-          showToast("Đã hết giờ làm bài! Hệ thống tự động nộp bài và lưu điểm lên Firebase.", "warning");
+          const hitDeadline = Boolean(draft.endTimeMs && Date.now() >= Number(draft.endTimeMs));
+          showToast(
+            hitDeadline
+              ? "Đã đến giờ đóng đề! Hệ thống tự động thu bài và lưu điểm lên Firebase."
+              : "Đã hết giờ làm bài! Hệ thống tự động nộp bài và lưu điểm lên Firebase.",
+            "warning"
+          );
           submitActiveBankExam(true);
         }
       }, 1000);
@@ -11935,6 +12255,28 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         return;
       }
 
+      // 1. Kiểm tra điều kiện Lớp áp dụng (assignedClasses)
+      if (!isExamAssignedToClass(exam, cls)) {
+        const assigned = normalizeExamAssignedClasses(exam.assignedClasses);
+        showToast(`Đề thi này chỉ áp dụng cho lớp: ${assigned.join(", ")}. Lớp ${cls} không thuộc phạm vi làm bài.`, "warning");
+        return;
+      }
+
+      // 2. Kiểm tra khung giờ làm bài (startTime / endTime) theo thời gian thực
+      const sched = getExamScheduleStatus(exam, Date.now());
+      if (sched.status === "not_started") {
+        showToast(`⏳ Chưa đến giờ mở đề (Mở lúc: ${sched.formattedStart})!`, "warning");
+        renderExamBankWorkspace();
+        return;
+      }
+      if (sched.status === "expired" || sched.effectiveDurationSec <= 0) {
+        showToast(`🔒 Đã hết thời gian làm bài (Đóng lúc: ${sched.formattedEnd})!`, "error");
+        renderExamBankWorkspace();
+        return;
+      }
+
+      stopBankWaitOpenTimer();
+
       // Đồng bộ danh tính học sinh nếu chọn/chỉnh lại trước khi làm bài
       if (AppState.user && AppState.user.role === "student") {
         AppState.user.className = cls;
@@ -11946,7 +12288,9 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         StorageEngine.registerPresence(AppState.user, `Đang làm Kho Đề Thi: ${exam.title}`);
       }
 
-      const durationSec = (Number(exam.durationMinutes) || 45) * 60;
+      // 3. Thời gian đếm ngược thực tế = min(Thời gian làm bài của đề, Thời gian còn lại đến endTime)
+      const durationSec = Math.max(1, sched.effectiveDurationSec);
+      const endTimeMs = sched.endMs || null;
       // Kiểm tra bản nháp đang làm dở (chưa nộp) của đề này
       let draft = null;
       try {
@@ -11957,6 +12301,12 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
             draft = parsed;
             draft.studentName = name;
             draft.className = cls;
+            draft.endTimeMs = endTimeMs;
+            if (endTimeMs) {
+              const secUntilEnd = Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000));
+              draft.remainingSec = Math.min(draft.remainingSec, secUntilEnd);
+              if (draft.remainingSec <= 0) draft = null;
+            }
           }
         }
       } catch {}
@@ -11978,6 +12328,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           startedAt: Date.now(),
           durationSec,
           remainingSec: durationSec,
+          endTimeMs,
           p1: {},
           p2: {},
           p3: {},
@@ -11997,6 +12348,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         if (typeof draft.currentFlatIndex !== "number") draft.currentFlatIndex = 0;
         if (!draft.flagged || typeof draft.flagged !== "object") draft.flagged = {};
         draft.antiCheatConfig = antiCheatConfig;
+        draft.endTimeMs = endTimeMs;
         if (shouldShuffle && !draft.shuffleOrder && window.ExamProctor?.createShuffleOrder) {
           draft.shuffleOrder = window.ExamProctor.createShuffleOrder(exam);
         } else if (!shouldShuffle) {
@@ -12024,7 +12376,11 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
           antiCheatConfig,
           onServerTimeSync: (elapsedServerSec) => {
             if (!AppState.activeBankExamDraft || AppState.activeBankExamDraft.submittedResult) return;
-            const serverRemaining = Math.max(0, AppState.activeBankExamDraft.durationSec - elapsedServerSec);
+            let serverRemaining = Math.max(0, AppState.activeBankExamDraft.durationSec - elapsedServerSec);
+            if (AppState.activeBankExamDraft.endTimeMs) {
+              const secUntilEnd = Math.max(0, Math.floor((Number(AppState.activeBankExamDraft.endTimeMs) - Date.now()) / 1000));
+              serverRemaining = Math.min(serverRemaining, secUntilEnd);
+            }
             if (Math.abs(AppState.activeBankExamDraft.remainingSec - serverRemaining) > 12) {
               AppState.activeBankExamDraft.remainingSec = serverRemaining;
               saveBankExamDraft();
@@ -12393,10 +12749,12 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
 
       const exam = getSelectedBankExam();
       if (!exam) {
+        stopBankWaitOpenTimer();
+        const stuCls = getActiveStudentClassName();
         container.innerHTML = `
           <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
-            <p class="font-bold text-slate-700 mb-1">Chưa có đề thi nào cho Khối ${escapeHTML(AppState.ebGrade)} (${escapeHTML(AppState.ebCategory === 'ALL' ? 'Tất cả kỳ thi' : AppState.ebCategory)}).</p>
-            <p class="text-xs">Giáo viên có thể thêm hoặc nhập đề từ Word/PDF trong tab <strong>Quản lý Kho Đề Thi (3 Khối)</strong>.</p>
+            <p class="font-bold text-slate-700 mb-1">Chưa có đề thi nào áp dụng cho ${stuCls ? `Lớp ${escapeHTML(stuCls)} — ` : ""}Khối ${escapeHTML(AppState.ebGrade)} (${escapeHTML(AppState.ebCategory === 'ALL' ? 'Tất cả kỳ thi' : AppState.ebCategory)}).</p>
+            <p class="text-xs">Giáo viên có thể giao đề cho lớp hoặc nhập đề từ Word/PDF trong tab <strong>3. Tạo đề</strong>.</p>
           </div>`;
         return;
       }
@@ -12406,9 +12764,66 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
         : null;
       const m764 = analyzeExamMatrix764(exam);
 
-      // TRẠNG THÁI 1: CHƯA BẤM "BẮT ĐẦU LÀM ĐỀ" -> HIỂN THỊ THÔNG TIN ĐỀ + CHỌN LỚP / TÊN + NÚT BẮT ĐẦU
+      // TRẠNG THÁI 1: CHƯA BẤM "BẮT ĐẦU LÀM ĐỀ" -> HIỂN THỊ THÔNG TIN ĐỀ + CHỌN LỚP / TÊN + KIỂM TRA KHUNG GIỜ + NÚT BẮT ĐẦU
       if (!draft) {
         const myBest = getMyExamBankResultsByExam()[exam.id];
+        const sched = getExamScheduleStatus(exam, Date.now());
+        const isLockedBySchedule = sched.status === "not_started" || sched.status === "expired";
+        const effectiveMinDisplay = Math.max(1, Math.ceil(sched.effectiveDurationSec / 60));
+
+        let scheduleStatusHtml = "";
+        if (sched.status === "not_started") {
+          scheduleStatusHtml = `
+            <div id="ebScheduleStatusBox" class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="text-sm font-extrabold text-amber-950">⏳ Chưa đến giờ mở đề (Mở lúc: ${escapeHTML(sched.formattedStart)})</div>
+                <div class="text-xs text-amber-800">
+                  Hệ thống sẽ tự động mở khóa nút <strong>Bắt đầu làm đề</strong> ngay khi đến giờ quy định.${sched.formattedEnd ? ` Hạn đóng đề: <strong>${escapeHTML(sched.formattedEnd)}</strong>.` : ""}
+                </div>
+              </div>
+              <div class="px-4 py-2.5 rounded-xl bg-white border border-amber-300 text-center shrink-0 shadow-sm">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Mở đề sau</div>
+                <div id="ebWaitOpenCountdown" class="text-lg sm:text-xl font-extrabold font-mono text-amber-900 mt-0.5">${formatCountdownVi(sched.msUntilStart)}</div>
+              </div>
+            </div>`;
+        } else if (sched.status === "expired") {
+          scheduleStatusHtml = `
+            <div id="ebScheduleStatusBox" class="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 flex flex-wrap items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="text-sm font-extrabold text-rose-900">🔒 Đã hết thời gian làm bài</div>
+                <div class="text-xs text-rose-800">
+                  Đề thi này đã đóng vào lúc <strong>${escapeHTML(sched.formattedEnd)}</strong>${sched.formattedStart ? ` (mở từ ${escapeHTML(sched.formattedStart)})` : ""}. Bạn không thể bắt đầu làm bài nữa.
+                </div>
+              </div>
+              <span class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold">Đã đóng đề</span>
+            </div>`;
+        } else if (sched.hasWindow) {
+          scheduleStatusHtml = `
+            <div id="ebScheduleStatusBox" class="p-3.5 rounded-2xl ${sched.isClippedByEndTime ? "bg-amber-50/90 border border-amber-300 text-amber-950" : "bg-emerald-50/80 border border-emerald-200 text-emerald-950"} flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="space-y-0.5">
+                <div class="font-extrabold">
+                  ${sched.isClippedByEndTime ? "⚠️ Đang mở đề (Sắp đến giờ đóng đề)" : "🟢 Đang trong khung giờ làm bài hợp lệ"}
+                </div>
+                <div>
+                  ${sched.formattedStart ? `Mở từ: <strong>${escapeHTML(sched.formattedStart)}</strong>` : "Mở tự do"}
+                  ${sched.formattedEnd ? ` • Đóng lúc: <strong>${escapeHTML(sched.formattedEnd)}</strong>` : ""}
+                </div>
+              </div>
+              ${sched.isClippedByEndTime ? `
+                <span class="px-3 py-1 rounded-xl bg-amber-600 text-white font-extrabold">
+                  ⏱ Thực tế còn ${fmtTime(sched.effectiveDurationSec)} (thu bài lúc ${escapeHTML(sched.formattedEnd)})
+                </span>` : ""}
+            </div>`;
+        }
+
+        const durationNoteHtml = sched.status === "not_started"
+          ? `<p class="text-xs font-semibold text-amber-800">⏳ Chưa đến giờ mở đề (Mở lúc: <strong>${escapeHTML(sched.formattedStart)}</strong>).</p>`
+          : (sched.status === "expired"
+            ? `<p class="text-xs font-semibold text-rose-700">🔒 Đã hết thời gian làm bài (Đóng lúc: <strong>${escapeHTML(sched.formattedEnd)}</strong>).</p>`
+            : (sched.isClippedByEndTime
+              ? `<p class="text-xs text-amber-900">⏱ Đề gốc ${exam.durationMinutes || 45} phút nhưng đóng lúc <strong>${escapeHTML(sched.formattedEnd)}</strong> &rarr; Đồng hồ sẽ chỉ đếm ngược <strong>${effectiveMinDisplay} phút (${fmtTime(sched.effectiveDurationSec)})</strong> và tự động thu bài đúng giờ đóng.</p>`
+              : `<p class="text-xs text-slate-600">Đồng hồ sẽ đếm ngược <strong>${exam.durationMinutes || 45} phút</strong>${sched.formattedEnd ? ` (hoặc tự động thu bài lúc <strong>${escapeHTML(sched.formattedEnd)}</strong>)` : " và tự động nộp bài khi hết giờ"}.</p>`));
+
         container.innerHTML = `
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
             <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
@@ -12417,6 +12832,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
                   <span class="px-2.5 py-0.5 rounded-full ${getSubjectMeta(exam.subject).badgeClass}">${getSubjectMeta(exam.subject).icon} ${escapeHTML(getSubjectMeta(exam.subject).gradeLabel(exam.grade))}</span>
                   <span class="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800">${escapeHTML(exam.category)}</span>
                   <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">⏱ ${exam.durationMinutes || 45} phút</span>
+                  ${renderExamScheduleBadgesHtml(exam, { showDefaultAllClass: true, showStatusBadge: true })}
                 </div>
                 <h3 class="text-xl font-extrabold text-slate-900">${escapeHTML(exam.title)}</h3>
                 <p class="text-sm text-slate-600 mt-1">${escapeHTML(exam.subtitle || "Đề thi chuẩn cấu trúc 3 dạng thức theo Quyết định 764/QĐ-BGDĐT.")}</p>
@@ -12427,6 +12843,7 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
                   <div class="text-xl font-extrabold text-emerald-800 font-mono">${fmtScore(myBest)} / 10</div>
                 </div>` : ""}
             </div>
+            ${scheduleStatusHtml}
             ${renderBioFigureHtml(exam.image, exam.imageCaption)}
 
             <!-- Cấu trúc & Thang điểm từng phần của đề -->
@@ -12496,19 +12913,30 @@ Giải thích: Q = 1 × 4200 × 50 = 210 000 J = 210 kJ.</pre>
               </div>
 
               <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
-                <p class="text-xs text-slate-600">Đồng hồ sẽ đếm ngược <strong>${exam.durationMinutes || 45} phút</strong> và tự động nộp bài khi hết giờ.</p>
-                <button type="button" onclick="startSelectedBankExam()"
-                  class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition inline-flex items-center gap-2">
-                  <span>Bắt đầu làm đề</span>
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                ${durationNoteHtml}
+                <button id="ebStartExamBtn" type="button" ${isLockedBySchedule ? "disabled" : ""} onclick="startSelectedBankExam()"
+                  class="px-6 py-3 rounded-xl font-bold text-sm transition inline-flex items-center gap-2 ${
+                    isLockedBySchedule
+                      ? "bg-slate-300 text-slate-600 cursor-not-allowed shadow-none"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20"
+                  }">
+                  <span>${sched.status === "not_started" ? "🔒 Chưa đến giờ mở đề" : (sched.status === "expired" ? "🔒 Đã hết thời gian làm bài" : "Bắt đầu làm đề")}</span>
+                  ${!isLockedBySchedule ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>` : ""}
                 </button>
               </div>
             </div>
           </div>`;
         populateEbIdentityDropdowns();
         syncMobileExamFocusMode();
+        if (sched.status === "not_started") {
+          startBankWaitOpenTimer(exam);
+        } else {
+          stopBankWaitOpenTimer();
+        }
         return;
       }
+
+      stopBankWaitOpenTimer();
 
       // TRẠNG THÁI 2 & 3: ĐANG LÀM ĐỀ HOẶC ĐÃ NỘP BÀI (CHẤM ĐIỂM + XEM ĐÁP ÁN CHI TIẾT)
       syncMobileExamFocusMode();
@@ -16824,6 +17252,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
       const examSel = document.getElementById("ebCmsExamDropdown");
       const statsEl = document.getElementById("ebCmsStatsBadge");
       const delBtn = document.getElementById("ebCmsDeleteBtn");
+      const summaryListEl = document.getElementById("ebCmsExamSummaryList");
       if (!gradeSel || !catSel || !examSel) return;
 
       gradeSel.value = String(AppState.ebCmsGrade || "12");
@@ -16834,7 +17263,8 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         const c1 = ex.part1?.length || 0;
         const c2 = ex.part2?.length || 0;
         const c3 = ex.part3?.length || 0;
-        return `<option value="${escapeHTML(ex.id)}" ${ex.id === AppState.ebCmsExamId ? "selected" : ""}>[${escapeHTML(ex.category)}] ${escapeHTML(ex.title)} — ${ex.durationMinutes || 45}' (${c1}/${c2}/${c3})</option>`;
+        const schedSuffix = formatExamScheduleOptionSuffix(ex);
+        return `<option value="${escapeHTML(ex.id)}" ${ex.id === AppState.ebCmsExamId ? "selected" : ""}>[${escapeHTML(ex.category)}] ${escapeHTML(ex.title)} — ${ex.durationMinutes || 45}' (${c1}/${c2}/${c3})${escapeHTML(schedSuffix)}</option>`;
       }).join("");
 
       const isUnsavedImport = AppState.ebCmsDraftExam && !(AppState.examBank || []).some(ex => ex.id === AppState.ebCmsDraftExam.id);
@@ -16844,6 +17274,39 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
 
       examSel.innerHTML = optsHtml || `<option value="">-- Chưa có đề thi --</option>`;
       if (AppState.ebCmsExamId) examSel.value = AppState.ebCmsExamId;
+
+      if (summaryListEl) {
+        if (!list.length && !isUnsavedImport) {
+          summaryListEl.innerHTML = `<div class="text-xs text-slate-400 italic py-1">Chưa có đề thi nào trong mục đã chọn.</div>`;
+        } else {
+          const items = isUnsavedImport ? [AppState.ebCmsDraftExam, ...list] : list;
+          summaryListEl.innerHTML = items.map(ex => {
+            const isSelected = ex.id === AppState.ebCmsExamId;
+            const c1 = ex.part1?.length || 0;
+            const c2 = ex.part2?.length || 0;
+            const c3 = ex.part3?.length || 0;
+            const c4 = ex.part4?.length || 0;
+            const badgesHtml = renderExamScheduleBadgesHtml(ex, { showDefaultAllClass: true, showStatusBadge: true });
+            return `
+              <button type="button" onclick="onEbCmsExamChange('${escapeHTML(ex.id)}')"
+                class="w-full text-left px-3 py-2 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                  isSelected
+                    ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-200"
+                    : "border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-white"
+                }">
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-slate-900 truncate">
+                    ${isSelected ? `<span class="text-emerald-700 mr-1">▸</span>` : ""}${escapeHTML(ex.title)}
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(ex.category)} • ⏱ ${ex.durationMinutes || 45} phút • P.I: ${c1}, P.II: ${c2}${c3 ? `, P.III: ${c3}` : ""}${c4 ? `, TL: ${c4}` : ""}</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  ${badgesHtml}
+                </div>
+              </button>`;
+          }).join("");
+        }
+      }
 
       const totalVL = (AppState.examBank || []).filter(e => !isTechSubject(e.subject)).length;
       const totalCN = (AppState.examBank || []).filter(e => isTechSubject(e.subject)).length;
@@ -16863,8 +17326,70 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
       copy.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
         ? window.ExamProctor.normalizeAntiCheatConfig(copy.antiCheatConfig)
         : copy.antiCheatConfig;
+      copy.assignedClasses = normalizeExamAssignedClasses(copy.assignedClasses);
+      copy.startTime = String(copy.startTime || "");
+      copy.endTime = String(copy.endTime || "");
       AppState.ebCmsDraftExam = copy;
       renderEbCmsDropdowns();
+      renderEbCmsEditor();
+    }
+
+    function onEbCmsEditorGradeChange(newGrade) {
+      if (!AppState.ebCmsDraftExam) return;
+      const g = String(newGrade || "10");
+      AppState.ebCmsDraftExam.grade = g;
+      // Giữ lại các lớp thuộc khối mới nếu có, ngược lại đặt mặc định Tất cả các lớp trong khối
+      const allowed = new Set(getAvailableClassesForGrade(g));
+      const cur = normalizeExamAssignedClasses(AppState.ebCmsDraftExam.assignedClasses);
+      if (!cur.includes("ALL")) {
+        const kept = cur.filter(c => allowed.has(c));
+        AppState.ebCmsDraftExam.assignedClasses = kept.length ? kept : ["ALL"];
+      }
+      renderEbCmsEditor();
+    }
+
+    function toggleEbCmsAllClasses(checked) {
+      if (!AppState.ebCmsDraftExam) return;
+      if (checked) {
+        AppState.ebCmsDraftExam.assignedClasses = ["ALL"];
+      } else {
+        const avail = getAvailableClassesForGrade(AppState.ebCmsDraftExam.grade);
+        AppState.ebCmsDraftExam.assignedClasses = avail.length ? [avail[0]] : ["ALL"];
+      }
+      renderEbCmsEditor();
+    }
+
+    function toggleEbCmsSingleClass(clsName, checked) {
+      if (!AppState.ebCmsDraftExam) return;
+      const cls = String(clsName || "").trim();
+      if (!cls) return;
+      const cur = normalizeExamAssignedClasses(AppState.ebCmsDraftExam.assignedClasses);
+      let next;
+      if (cur.includes("ALL")) {
+        // Đang chọn Tất cả -> bấm chọn 1 lớp cụ thể sẽ giao riêng ngay cho lớp đó
+        next = checked ? [cls] : ["ALL"];
+      } else {
+        const set = new Set(cur);
+        if (checked) set.add(cls);
+        else set.delete(cls);
+        next = set.size > 0 ? Array.from(set).sort(compareClassNames) : ["ALL"];
+      }
+      AppState.ebCmsDraftExam.assignedClasses = next;
+      renderEbCmsEditor();
+    }
+
+    function updateEbCmsScheduleField(field, value) {
+      if (!AppState.ebCmsDraftExam) return;
+      AppState.ebCmsDraftExam[field] = String(value || "").trim();
+      const previewEl = document.getElementById("ebCmsScheduleLivePreview");
+      if (previewEl) {
+        previewEl.innerHTML = renderExamScheduleBadgesHtml(AppState.ebCmsDraftExam, { showDefaultAllClass: true, showStatusBadge: true });
+      }
+    }
+
+    function clearEbCmsScheduleField(field) {
+      if (!AppState.ebCmsDraftExam) return;
+      AppState.ebCmsDraftExam[field] = "";
       renderEbCmsEditor();
     }
 
@@ -16882,6 +17407,9 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         title: `Đề ${category} — ${getSubjectMeta(subject).gradeLabel(grade)} (Mới)`,
         subtitle: "Đề kiểm tra chuẩn cấu trúc 3 dạng thức theo Quyết định 764/QĐ-BGDĐT.",
         durationMinutes: category === "Kiểm tra Thường xuyên" ? 15 : (category === "Ôn thi Tốt nghiệp THPT" ? 50 : 45),
+        assignedClasses: ["ALL"],
+        startTime: "",
+        endTime: "",
         standard: "QD764",
         antiCheatConfig: defaultAntiCheat,
         part1: [
@@ -17540,6 +18068,11 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
 
     async function cmsPublishBankExam(saveAsNew = false) {
       if (!AppState.ebCmsDraftExam) return;
+      const startInput = document.getElementById("ebCmsStartTime");
+      const endInput = document.getElementById("ebCmsEndTime");
+      if (startInput) AppState.ebCmsDraftExam.startTime = String(startInput.value || "").trim();
+      if (endInput) AppState.ebCmsDraftExam.endTime = String(endInput.value || "").trim();
+
       const savedCopy = JSON.parse(JSON.stringify(AppState.ebCmsDraftExam));
       if (saveAsNew) {
         savedCopy.id = makeUniqueCmsId("eb");
@@ -17548,6 +18081,17 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
         savedCopy.title = `Đề thi ${getSubjectMeta(savedCopy.subject).gradeLabel(savedCopy.grade || "12")}`;
       }
       savedCopy.durationMinutes = Math.max(5, Number(savedCopy.durationMinutes) || 45);
+      savedCopy.assignedClasses = normalizeExamAssignedClasses(savedCopy.assignedClasses);
+      savedCopy.startTime = String(savedCopy.startTime || "").trim();
+      savedCopy.endTime = String(savedCopy.endTime || "").trim();
+
+      const sMs = parseLocalDateTimeMs(savedCopy.startTime);
+      const eMs = parseLocalDateTimeMs(savedCopy.endTime);
+      if (sMs && eMs && eMs <= sMs) {
+        showToast("⚠️ Thời gian đóng đề phải lớn hơn Thời gian mở đề! Vui lòng kiểm tra lại.", "warning");
+        return;
+      }
+
       savedCopy.antiCheatConfig = window.ExamProctor?.normalizeAntiCheatConfig
         ? window.ExamProctor.normalizeAntiCheatConfig(savedCopy.antiCheatConfig)
         : getTeacherDefaultAntiCheat();
@@ -17927,7 +18471,7 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
           </div>
           <div class="sm:col-span-3">
             <label class="block text-xs font-bold text-slate-700 mb-1">Khối lớp</label>
-            <select onchange="AppState.ebCmsDraftExam.grade = this.value; renderEbCmsEditor();" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold">
+            <select onchange="onEbCmsEditorGradeChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold">
               <option value="10" ${String(draft.grade) === '10' ? 'selected' : ''}>Khối 10 – CV 7991</option>
               <option value="11" ${String(draft.grade) === '11' ? 'selected' : ''}>Khối 11 – CV 7991</option>
               <option value="12" ${String(draft.grade) === '12' ? 'selected' : ''}>Khối 12 – Đề thi TN THPT</option>
@@ -17944,6 +18488,79 @@ Giải thích: T(K) = t(°C) + 273 = 27 + 273 = 300 K.`;
             <input type="number" min="5" max="180" value="${draft.durationMinutes || 45}" oninput="AppState.ebCmsDraftExam.durationMinutes = Number(this.value) || 45"
               class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono font-bold" />
           </div>
+
+          <!-- Tổ chức kiểm tra theo lớp & Giới hạn khung giờ làm bài -->
+          ${(() => {
+            const availClasses = getAvailableClassesForGrade(draft.grade);
+            const assigned = normalizeExamAssignedClasses(draft.assignedClasses);
+            const isAllClasses = assigned.includes("ALL");
+            const startVal = String(draft.startTime || "");
+            const endVal = String(draft.endTime || "");
+            return `
+              <div id="ebCmsScheduleCard" class="sm:col-span-12 rounded-2xl border border-sky-200 bg-sky-50/40 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs font-extrabold text-sky-950">📅 Tổ chức kiểm tra theo lớp &amp; Giới hạn khung giờ làm bài</div>
+                  <div id="ebCmsScheduleLivePreview" class="flex flex-wrap items-center gap-1.5">
+                    ${renderExamScheduleBadgesHtml(draft, { showDefaultAllClass: true, showStatusBadge: true })}
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+                  <!-- Lớp áp dụng -->
+                  <div class="lg:col-span-6 bg-white rounded-xl border border-sky-200/80 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <label class="text-xs font-bold text-slate-800">Lớp áp dụng (Khối ${escapeHTML(draft.grade)})</label>
+                      <span class="text-[11px] text-slate-500">Tự động đồng bộ từ mục 1. Quản lí học sinh</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${isAllClasses ? "bg-emerald-600 text-white border-emerald-600 shadow-sm" : "bg-slate-50 text-slate-700 border-slate-300 hover:border-emerald-400"}">
+                        <input id="ebCmsClassAllCheckbox" type="checkbox" ${isAllClasses ? "checked" : ""}
+                          onchange="toggleEbCmsAllClasses(this.checked)"
+                          class="w-3.5 h-3.5 rounded accent-emerald-600" />
+                        <span>Tất cả các lớp trong khối</span>
+                      </label>
+                      ${availClasses.map(cls => {
+                        const checked = !isAllClasses && assigned.includes(cls);
+                        return `
+                          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${checked ? "bg-sky-600 text-white border-sky-600 shadow-sm" : "bg-white text-slate-700 border-slate-300 hover:border-sky-400"}">
+                            <input id="ebCmsClassChk_${escapeHTML(cls)}" type="checkbox" value="${escapeHTML(cls)}" ${checked ? "checked" : ""}
+                              onchange="toggleEbCmsSingleClass('${escapeHTML(cls)}', this.checked)"
+                              class="w-3.5 h-3.5 rounded accent-sky-600" />
+                            <span>${escapeHTML(cls)}</span>
+                          </label>`;
+                      }).join("")}
+                    </div>
+                    <p class="text-[11px] text-slate-500">${isAllClasses ? "Mặc định áp dụng cho tất cả các lớp trong khối (phù hợp đề ôn tập tự do). Tích chọn tên lớp nếu muốn giao riêng." : `Chỉ học sinh thuộc lớp <strong>${escapeHTML(assigned.join(", "))}</strong> mới thấy và làm được đề này.`}</p>
+                  </div>
+
+                  <!-- Thời gian mở đề -->
+                  <div class="lg:col-span-3 bg-white rounded-xl border border-sky-200/80 p-3 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <label for="ebCmsStartTime" class="text-xs font-bold text-slate-800">Thời gian mở đề</label>
+                      ${startVal ? `<button type="button" onclick="clearEbCmsScheduleField('startTime')" class="text-[11px] font-bold text-rose-600 hover:underline">Xóa</button>` : ""}
+                    </div>
+                    <input id="ebCmsStartTime" type="datetime-local" value="${escapeHTML(startVal)}"
+                      onchange="updateEbCmsScheduleField('startTime', this.value)"
+                      oninput="updateEbCmsScheduleField('startTime', this.value)"
+                      class="w-full px-2.5 py-2 rounded-lg border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-xs font-mono font-semibold bg-white" />
+                    <p class="text-[11px] text-slate-500">Để trống = mở tự do ngay.</p>
+                  </div>
+
+                  <!-- Thời gian đóng đề -->
+                  <div class="lg:col-span-3 bg-white rounded-xl border border-sky-200/80 p-3 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <label for="ebCmsEndTime" class="text-xs font-bold text-slate-800">Thời gian đóng đề</label>
+                      ${endVal ? `<button type="button" onclick="clearEbCmsScheduleField('endTime')" class="text-[11px] font-bold text-rose-600 hover:underline">Xóa</button>` : ""}
+                    </div>
+                    <input id="ebCmsEndTime" type="datetime-local" value="${escapeHTML(endVal)}"
+                      onchange="updateEbCmsScheduleField('endTime', this.value)"
+                      oninput="updateEbCmsScheduleField('endTime', this.value)"
+                      class="w-full px-2.5 py-2 rounded-lg border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-xs font-mono font-semibold bg-white" />
+                    <p class="text-[11px] text-slate-500">Để trống = không giới hạn hạn chót.</p>
+                  </div>
+                </div>
+              </div>`;
+          })()}
+
           <div class="sm:col-span-12">
             <label class="block text-xs font-bold text-slate-700 mb-1">Tên Đề thi</label>
             <input type="text" value="${escapeHTML(draft.title)}" oninput="AppState.ebCmsDraftExam.title = this.value"
