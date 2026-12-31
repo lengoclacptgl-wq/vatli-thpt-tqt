@@ -18,6 +18,7 @@
 
   const MAX_VIOLATIONS = 3; // Ngưỡng tối đa 3 lần; vượt quá (> 3) sẽ khóa & tự động nộp bài
   const AWAY_GRACE_MS = 3000; // Rời tab / app / chia đôi màn hình > 3 giây -> +1 vi phạm
+  const FS_AUTO_RESTORE_SEC = 3; // Sau cảnh báo thoát toàn màn hình 3 giây tiếp theo không bật lại -> hệ thống tự động bật
   const ABSENCE_LIMIT_MS = 5000; // Rời khỏi camera > 5 giây -> +1 vi phạm
   const VIOLATION_COOLDOWN_MS = 4500; // Chống đếm trùng sự kiện liên tiếp
   const AI_ALERT_COOLDOWN_MS = 9000; // Giãn cách giữa 2 lần chụp bằng chứng AI
@@ -312,6 +313,11 @@
     _onStateChange: null,
     _awayTimer: null,
     _awayReason: "",
+    _awayType: "",
+    _fsRestoreTimeout: null,
+    _fsRestoreInterval: null,
+    _fsRestoreRemaining: 0,
+    _fsGestureHandler: null,
     _lastViolationAt: 0,
     _lastAiAlertAt: 0,
     _absenceStartMs: 0,
@@ -367,12 +373,26 @@
       };
     },
 
+    isFullscreenSupported() {
+      const el = document.documentElement;
+      return Boolean(el && (typeof el.requestFullscreen === "function" || typeof el.webkitRequestFullscreen === "function"));
+    },
+
+    isInFullscreen() {
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    },
+
     requestFullscreenSafe() {
       try {
         const el = document.documentElement;
-        if (document.fullscreenElement || document.webkitFullscreenElement) return Promise.resolve(true);
-        if (el.requestFullscreen) return el.requestFullscreen().then(() => true).catch(() => false);
-        if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); return Promise.resolve(true); }
+        if (this.isInFullscreen()) return Promise.resolve(true);
+        if (el.requestFullscreen) {
+          return Promise.resolve(el.requestFullscreen()).then(() => this.isInFullscreen()).catch(() => false);
+        }
+        if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+          return Promise.resolve(true);
+        }
       } catch {}
       return Promise.resolve(false);
     },
@@ -476,10 +496,8 @@
       this.active = false;
       this.locked = false;
 
-      if (this._awayTimer) {
-        clearTimeout(this._awayTimer);
-        this._awayTimer = null;
-      }
+      this._cancelAwayCountdown();
+      this._cancelFullscreenAutoRestore();
       if (this._aiInterval) {
         clearInterval(this._aiInterval);
         this._aiInterval = null;
@@ -573,9 +591,9 @@
         if (!this.active || this.locked) return;
         if (!enforceFullAndTab && !trackGentleTab) return;
         if (document.hidden) {
-          this._beginAwayCountdown("Rời khỏi tab / chuyển sang ứng dụng khác quá 3 giây");
+          this._beginAwayCountdown("Rời khỏi tab / chuyển sang ứng dụng khác quá 3 giây", "away");
         } else {
-          this._cancelAwayCountdown();
+          this._cancelAwayCountdown("away");
         }
       };
 
@@ -584,26 +602,36 @@
         if (!enforceFullAndTab && !trackGentleTab) return;
         // Không phạt khi đang mở hộp thoại chọn file tự luận
         if (window.__tqtSuppressBlurUntil && Date.now() < window.__tqtSuppressBlurUntil) return;
-        this._beginAwayCountdown("Chuyển cửa sổ / rời khỏi màn hình làm bài quá 3 giây");
+        this._beginAwayCountdown("Chuyển cửa sổ / rời khỏi màn hình làm bài quá 3 giây", "away");
       };
 
       this._boundHandlers.focus = () => {
         if (!this.active) return;
-        this._cancelAwayCountdown();
+        this._cancelAwayCountdown("away");
       };
 
       this._boundHandlers.fullscreenchange = () => {
         if (!this.active || this.locked) return;
         if (!enforceFullAndTab) {
           this._updateFullscreenPrompt(false);
+          this._cancelFullscreenAutoRestore();
           return;
         }
-        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const isFs = this.isInFullscreen();
         this._updateFullscreenPrompt(!isFs);
         if (!isFs) {
-          this._beginAwayCountdown("Thoát chế độ toàn màn hình (Fullscreen) quá 3 giây");
+          // Cảnh báo ngay khi thí sinh thoát toàn màn hình
+          playWarningBeep(false);
+          this._showBanner(
+            "⚠️ CẢNH BÁO: Bạn vừa thoát chế độ Toàn màn hình! Hãy bật lại ngay trong 3 giây.",
+            "danger",
+            true
+          );
+          this._beginAwayCountdown("Thoát chế độ toàn màn hình (Fullscreen) quá 3 giây", "fullscreen");
         } else {
           this._cancelAwayCountdown();
+          this._cancelFullscreenAutoRestore();
+          this._showBanner("✅ Đã khôi phục chế độ Toàn màn hình — Tiếp tục làm bài!", "warning");
         }
       };
 
@@ -617,9 +645,9 @@
         }
         // Phát hiện chia đôi màn hình trên điện thoại hoặc thu hẹp cửa sổ trình duyệt đột ngột (>= 22%)
         if (this.baselineWidth >= 320 && curW > 0 && curW < this.baselineWidth * 0.78) {
-          this._beginAwayCountdown(`Phát hiện thu hẹp/chia đôi màn hình (${curW}px < ${this.baselineWidth}px) quá 3 giây`);
+          this._beginAwayCountdown(`Phát hiện thu hẹp/chia đôi màn hình (${curW}px < ${this.baselineWidth}px) quá 3 giây`, "away");
         } else if (curW >= this.baselineWidth * 0.88 && !document.hidden && document.hasFocus()) {
-          this._cancelAwayCountdown();
+          this._cancelAwayCountdown("away");
         }
       };
 
@@ -669,20 +697,187 @@
       this._boundHandlers = {};
     },
 
-    _beginAwayCountdown(reason) {
-      if (this._awayTimer) return;
+    _beginAwayCountdown(reason, type = "away") {
+      // Ưu tiên đếm ngược thoát toàn màn hình không bị ghi đè bởi blur nhẹ
+      if (this._awayTimer && this._awayType === "fullscreen" && type !== "fullscreen") return;
+      if (this._awayTimer && this._awayType === type) return;
+      if (this._awayTimer) clearTimeout(this._awayTimer);
       this._awayReason = reason;
+      this._awayType = type;
       this._awayTimer = setTimeout(() => {
+        const firedType = this._awayType;
         this._awayTimer = null;
+        this._awayType = "";
         if (!this.active || this.locked) return;
+        if (firedType === "fullscreen" && this.isInFullscreen()) return;
         this.recordViolation(this._awayReason || "Rời khỏi màn hình làm bài quá 3 giây");
+        // Sau khi cảnh báo thoát toàn màn hình: nếu sau 3 giây tiếp theo thí sinh không bật lại -> hệ thống TỰ ĐỘNG BẬT lại Toàn màn hình
+        if (
+          firedType === "fullscreen" &&
+          this.active &&
+          !this.locked &&
+          this.config?.requireFullscreenAndTabLock &&
+          !this.isInFullscreen() &&
+          this.isFullscreenSupported()
+        ) {
+          this._beginFullscreenAutoRestoreCountdown(FS_AUTO_RESTORE_SEC);
+        }
       }, AWAY_GRACE_MS);
     },
 
-    _cancelAwayCountdown() {
+    _cancelAwayCountdown(onlyType = "") {
+      if (onlyType && this._awayType && this._awayType !== onlyType) return;
       if (this._awayTimer) {
         clearTimeout(this._awayTimer);
         this._awayTimer = null;
+      }
+      this._awayType = "";
+    },
+
+    _beginFullscreenAutoRestoreCountdown(seconds = FS_AUTO_RESTORE_SEC) {
+      this._cancelFullscreenAutoRestore(false);
+      if (!this.active || this.locked || this.isInFullscreen() || !this.isFullscreenSupported()) return;
+
+      const totalSec = Math.max(1, Math.round(Number(seconds) || FS_AUTO_RESTORE_SEC));
+      this._fsRestoreRemaining = totalSec;
+      this._updateFullscreenPrompt(true);
+
+      const renderCountdownUi = () => {
+        if (!this.active || this.locked || this.isInFullscreen()) {
+          this._cancelFullscreenAutoRestore();
+          return;
+        }
+        const rem = Math.max(1, this._fsRestoreRemaining);
+        const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
+        this._showBanner(
+          `⚠️ Cảnh báo (${this.violations}/${maxVp}): Bạn chưa bật lại Toàn màn hình! Hệ thống sẽ TỰ ĐỘNG BẬT LẠI sau ${rem} giây...`,
+          "danger",
+          true
+        );
+        const btn = document.getElementById("proctorFsResumeBtn");
+        if (btn) {
+          btn.innerHTML = `⛶ Tự bật Toàn màn hình (${rem}s)`;
+        }
+      };
+
+      renderCountdownUi();
+
+      this._fsRestoreInterval = setInterval(() => {
+        if (!this.active || this.locked || this.isInFullscreen()) {
+          this._cancelFullscreenAutoRestore();
+          return;
+        }
+        this._fsRestoreRemaining -= 1;
+        if (this._fsRestoreRemaining > 0) {
+          renderCountdownUi();
+        }
+      }, 1000);
+
+      this._fsRestoreTimeout = setTimeout(() => {
+        this._fsRestoreTimeout = null;
+        if (this._fsRestoreInterval) {
+          clearInterval(this._fsRestoreInterval);
+          this._fsRestoreInterval = null;
+        }
+        if (!this.active || this.locked || this.isInFullscreen()) return;
+        this._attemptAutoRestoreFullscreen();
+      }, totalSec * 1000);
+    },
+
+    async _attemptAutoRestoreFullscreen() {
+      if (!this.active || this.locked || this.isInFullscreen()) {
+        this._cancelFullscreenAutoRestore();
+        return;
+      }
+
+      // Thử bật lại Toàn màn hình trực tiếp ngay khi hết 3 giây
+      const ok = await this.requestFullscreenSafe();
+      if (ok || this.isInFullscreen()) {
+        this._cancelFullscreenAutoRestore();
+        this._updateFullscreenPrompt(false);
+        this._showBanner("⛶ Hệ thống đã tự động bật lại chế độ Toàn màn hình!", "warning");
+        if (typeof global.showToast === "function") {
+          global.showToast("Hệ thống đã tự động bật lại chế độ Toàn màn hình!", "info");
+        }
+        return;
+      }
+
+      // Nếu trình duyệt chặn requestFullscreen() tự động từ bộ hẹn giờ (chính sách User Activation):
+      // Khóa che màn hình bài thi bằng lớp phủ bắt buộc và tự bật lại Toàn màn hình ngay ở lần chạm / click / phím đầu tiên bất kỳ đâu
+      this._showFullscreenAutoOverlay(true);
+      this._attachFsAutoGestureCatcher();
+      this._showBanner(
+        "🔒 Đã hết 3 giây sau cảnh báo — Chạm bất kỳ đâu trên màn hình để hệ thống tự động bật lại Toàn màn hình!",
+        "danger",
+        true
+      );
+    },
+
+    _attachFsAutoGestureCatcher() {
+      this._detachFsAutoGestureCatcher();
+      this._fsGestureHandler = (e) => {
+        if (!this.active || this.locked || this.isInFullscreen()) {
+          this._detachFsAutoGestureCatcher();
+          this._showFullscreenAutoOverlay(false);
+          return;
+        }
+        // Chặn thao tác làm bài cho đến khi vào lại Toàn màn hình
+        if (e && e.cancelable) {
+          try { e.preventDefault(); } catch {}
+        }
+        if (e && typeof e.stopPropagation === "function") {
+          try { e.stopPropagation(); } catch {}
+        }
+        this.restoreFullscreenFromUserAction();
+      };
+      window.addEventListener("pointerdown", this._fsGestureHandler, true);
+      window.addEventListener("click", this._fsGestureHandler, true);
+      window.addEventListener("keydown", this._fsGestureHandler, true);
+    },
+
+    _detachFsAutoGestureCatcher() {
+      if (!this._fsGestureHandler) return;
+      window.removeEventListener("pointerdown", this._fsGestureHandler, true);
+      window.removeEventListener("click", this._fsGestureHandler, true);
+      window.removeEventListener("keydown", this._fsGestureHandler, true);
+      this._fsGestureHandler = null;
+    },
+
+    async restoreFullscreenFromUserAction() {
+      const ok = await this.requestFullscreenSafe();
+      if (ok || this.isInFullscreen()) {
+        this._cancelAwayCountdown();
+        this._cancelFullscreenAutoRestore();
+        this._updateFullscreenPrompt(false);
+        this._showBanner("⛶ Đã bật lại chế độ Toàn màn hình — Tiếp tục làm bài!", "warning");
+      }
+      return ok;
+    },
+
+    _showFullscreenAutoOverlay(show) {
+      const overlay = document.getElementById("proctorFsAutoOverlay");
+      if (!overlay) return;
+      overlay.classList.toggle("hidden", !show);
+      overlay.classList.toggle("flex", Boolean(show));
+    },
+
+    _cancelFullscreenAutoRestore(resetButton = true) {
+      if (this._fsRestoreTimeout) {
+        clearTimeout(this._fsRestoreTimeout);
+        this._fsRestoreTimeout = null;
+      }
+      if (this._fsRestoreInterval) {
+        clearInterval(this._fsRestoreInterval);
+        this._fsRestoreInterval = null;
+      }
+      this._fsRestoreRemaining = 0;
+      this._detachFsAutoGestureCatcher();
+      this._showFullscreenAutoOverlay(false);
+      if (resetButton) {
+        const btn = document.getElementById("proctorFsResumeBtn");
+        if (btn) {
+          btn.innerHTML = '⛶ <span class="hidden sm:inline">Bật lại </span>Toàn màn hình';
+        }
       }
     },
 
@@ -1135,16 +1330,36 @@
       }
     },
 
-    // Giao diện HUD: Khung Camera 120x90px góc dưới phải + Banner cảnh báo + Nút bật lại Fullscreen
+    // Giao diện HUD: Khung Camera 120x90px góc dưới phải + Banner cảnh báo + Nút bật lại Fullscreen + Lớp phủ tự động bật Toàn màn hình
     _mountProctorHud() {
       this._unmountProctorHud();
       const maxVp = Number(this.maxViolations || this.config?.maxViolations || MAX_VIOLATIONS);
       const wrap = document.createElement("div");
       wrap.id = "proctorHudRoot";
       wrap.innerHTML = `
-        <div id="proctorAlertBanner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[68] max-w-xl w-[94vw] px-4 py-2.5 rounded-xl shadow-2xl border text-xs sm:text-sm font-extrabold text-center transition"></div>
+        <div id="proctorAlertBanner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[72] max-w-xl w-[94vw] px-4 py-2.5 rounded-xl shadow-2xl border text-xs sm:text-sm font-extrabold text-center transition"></div>
 
-        <button id="proctorFsResumeBtn" type="button" onclick="window.ExamProctor?.requestFullscreenSafe()"
+        <div id="proctorFsAutoOverlay" class="hidden fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md items-center justify-center p-4 text-center cursor-pointer"
+          onclick="window.ExamProctor?.restoreFullscreenFromUserAction()">
+          <div class="max-w-md w-full bg-white rounded-2xl shadow-2xl border-2 border-amber-400 p-6 space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl font-extrabold animate-bounce">
+              ⛶
+            </div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">
+              Hệ thống tự động bật lại Toàn màn hình
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Đã quá <strong>3 giây sau cảnh báo</strong> nhưng bạn chưa bật lại chế độ Toàn màn hình.
+              Bài làm đã được tạm che để đảm bảo quy chế thi. Hãy <strong>chạm / click bất kỳ đâu trên màn hình</strong> (hoặc nhấn phím bất kỳ) để hệ thống tự động đưa bạn trở lại Toàn màn hình ngay lập tức.
+            </p>
+            <button type="button" onclick="event.stopPropagation(); window.ExamProctor?.restoreFullscreenFromUserAction()"
+              class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition">
+              ⛶ Bật lại Toàn màn hình &amp; Tiếp tục làm bài
+            </button>
+          </div>
+        </div>
+
+        <button id="proctorFsResumeBtn" type="button" onclick="window.ExamProctor?.restoreFullscreenFromUserAction()"
           class="hidden fixed bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 z-[66] px-2.5 py-1.5 sm:px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] sm:text-xs font-bold shadow-lg border border-amber-400 transition whitespace-nowrap">
           ⛶ <span class="hidden sm:inline">Bật lại </span>Toàn màn hình
         </button>
